@@ -3,9 +3,21 @@ set -euo pipefail
 
 DOMAIN="${1:-test.qireal.cn}"
 REPO="${REPO:-QiReal2134/gxsc-rippling}"
-VERSION="${VERSION:-v1.0.0}"
+VERSION="${VERSION:-v1.0.1}"
 APP_DIR="/opt/gxsc-rippling"
 PORT="${PORT:-8788}"
+
+download_with_fallback() {
+  local out="$1"
+  shift
+  for url in "$@"; do
+    echo "    尝试下载: $url"
+    if curl -fsSL --retry 2 --connect-timeout 10 "$url" -o "$out"; then
+      return 0
+    fi
+  done
+  return 1
+}
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "请使用 root 或 sudo 运行此脚本" >&2
@@ -54,7 +66,14 @@ fi
 echo "==> [2/5] 下载并解压 ${REPO} (${VERSION})..."
 mkdir -p "${APP_DIR}/.data"
 TMP_TGZ="/tmp/gxsc-${VERSION}.tar.gz"
-curl -fsSL "https://github.com/${REPO}/archive/refs/tags/${VERSION}.tar.gz" -o "$TMP_TGZ"
+download_with_fallback "$TMP_TGZ" \
+  "https://codeload.github.com/${REPO}/tar.gz/refs/tags/${VERSION}" \
+  "https://github.com/${REPO}/archive/refs/tags/${VERSION}.tar.gz" \
+  "https://ghfast.top/https://github.com/${REPO}/archive/refs/tags/${VERSION}.tar.gz" \
+  "https://gh-proxy.com/https://github.com/${REPO}/archive/refs/tags/${VERSION}.tar.gz" || {
+  echo "下载源码包失败，请检查服务器到 GitHub 的网络连接" >&2
+  exit 1
+}
 tar -xzf "$TMP_TGZ" -C "$APP_DIR" --strip-components=1
 rm -f "$TMP_TGZ"
 
@@ -131,7 +150,18 @@ else
       aarch64|arm64) CADDY_ARCH="arm64" ;;
       *) echo "不支持的 Caddy 架构: $ARCH_RAW" >&2; exit 1 ;;
     esac
-    curl -fsSL "https://caddyserver.com/api/download?os=linux&arch=${CADDY_ARCH}" -o /usr/local/bin/caddy
+    download_with_fallback /tmp/caddy_dl \
+      "https://caddyserver.com/api/download?os=linux&arch=${CADDY_ARCH}" \
+      "https://ghfast.top/https://github.com/caddyserver/caddy/releases/download/v2.9.1/caddy_2.9.1_linux_${CADDY_ARCH}.tar.gz" || {
+      echo "Caddy 下载失败" >&2
+      exit 1
+    }
+    if tar -tzf /tmp/caddy_dl >/dev/null 2>&1; then
+      tar -xzf /tmp/caddy_dl -C /usr/local/bin caddy
+      rm -f /tmp/caddy_dl
+    else
+      mv /tmp/caddy_dl /usr/local/bin/caddy
+    fi
     chmod +x /usr/local/bin/caddy
   fi
   mkdir -p /etc/caddy
