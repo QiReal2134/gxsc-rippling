@@ -1,0 +1,1760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>西街口 · 校园广场</title>
+<script src="js/prefs.js"></script>
+<link rel="stylesheet" href="ds.css">
+<link rel="stylesheet" href="components/avatar.css">
+<style>
+  /* ============ 左侧可展开导航栏（图标固定 40px 轨道，展开零水平跳动） ============ */
+  .rail{
+    position:fixed;
+    inset:0 auto 0 0;
+    width:var(--ds-rail);
+    background:var(--ds-color-surface);
+    border-right:1px solid var(--ds-color-border);
+    display:flex;
+    flex-direction:column;
+    padding:var(--ds-space-4) var(--ds-space-3);
+    overflow:hidden;
+    z-index:20;
+    transition:width var(--dur-base) var(--ease-out);
+  }
+
+  .rail-brand{
+    display:flex; align-items:center; gap:var(--ds-space-3);
+    height:40px; padding:0 4px; margin-bottom:var(--ds-space-5);
+    color:var(--ds-color-text); text-decoration:none;
+    white-space:nowrap;
+  }
+  @media (hover:hover){ .rail-brand:hover{ text-decoration:none; } }
+
+  .rail-logo{
+    width:32px; height:32px; flex:none;
+    border-radius:var(--ds-radius-sm);
+    background:var(--ds-color-accent);
+    color:var(--ds-color-on-accent);
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+  .rail-logo svg{ width:17px; height:17px; display:block; }
+
+  .rail-brand-text{
+    opacity:0; pointer-events:none;
+    transition:opacity var(--dur-fast) var(--ease-out);
+  }
+  .rail-name{ display:block; font-size:var(--ds-text-base); font-weight:600; line-height:1.25; }
+  .rail-sub{ display:block; font-size:var(--ds-text-xs); color:var(--ds-color-text-3); margin-top:2px; }
+
+  .rail-nav{ display:flex; flex-direction:column; gap:var(--ds-space-1); }
+
+  .rail-btn{
+    width:100%; height:40px; padding:0;
+    display:flex; align-items:center; gap:var(--ds-space-2);
+    border:0; background:transparent;
+    border-radius:var(--ds-radius-sm);
+    color:var(--ds-color-text-3);
+    cursor:pointer; text-decoration:none;
+    white-space:nowrap;
+    transition:background-color var(--dur-fast) var(--ease-out),
+               color var(--dur-fast) var(--ease-out),
+               transform var(--dur-fast) var(--ease-out);
+  }
+  .rail-ico{
+    width:40px; height:40px; flex:none;
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+  .rail-ico svg{ width:19px; height:19px; display:block; }
+  .rail-label{
+    font-size:var(--ds-text-base); font-weight:400;
+    opacity:0; pointer-events:none;
+    transition:opacity var(--dur-fast) var(--ease-out);
+  }
+
+  @media (hover:hover){
+    .rail-btn:hover{
+      background:var(--ds-color-surface-soft);
+      color:var(--ds-color-text);
+      text-decoration:none;
+    }
+  }
+  .rail-btn[aria-current="page"]{
+    position:relative;
+    background:var(--ds-color-surface-soft);
+    color:var(--ds-color-text);
+  }
+  .rail-btn[aria-current="page"]::before{
+    content:"";
+    position:absolute; left:0; top:10px; bottom:10px;
+    width:3px; border-radius:0 3px 3px 0;
+    background:var(--ds-color-accent);
+  }
+  .rail-btn[aria-current="page"] .rail-label{ font-weight:600; }
+
+  .rail-foot{
+    margin-top:auto;
+    padding-top:var(--ds-space-3);
+    border-top:1px solid var(--ds-color-border);
+    display:flex; flex-direction:column; gap:var(--ds-space-1);
+  }
+
+  @media (min-width:761px){
+    .rail:hover,
+    .rail:focus-within{ width:var(--ds-sidebar); }
+    .rail:hover .rail-brand-text,
+    .rail:focus-within .rail-brand-text,
+    .rail:hover .rail-label,
+    .rail:focus-within .rail-label{
+      opacity:1; pointer-events:auto;
+    }
+  }
+
+  /* ============ 主区顶栏 ============ */
+  .page{ margin-left:var(--ds-rail); min-height:100vh; }
+
+  .topbar{
+    position:sticky; top:0; z-index:15;
+    height:56px;
+    background:var(--ds-color-bg);
+    background:color-mix(in srgb, var(--ds-color-bg) 88%, transparent);
+    -webkit-backdrop-filter:blur(10px);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--ds-color-border);
+    padding:0 var(--ds-space-6);
+  }
+  .topbar-inner{
+    max-width:1120px; height:100%; margin:0 auto;
+    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-4);
+  }
+  .topbar-main{
+    width:100%;
+    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3);
+  }
+
+  .mobile-brand{
+    display:none; align-items:center; gap:var(--ds-space-2);
+    font-size:var(--ds-text-base); font-weight:600; color:var(--ds-color-text);
+    text-decoration:none;
+  }
+
+  .search-box{
+    flex:1; max-width:340px; height:34px;
+    display:flex; align-items:center; gap:var(--ds-space-2);
+    padding:0 var(--ds-space-3);
+    background:var(--ds-color-surface);
+    border:1px solid var(--ds-color-border);
+    border-radius:var(--ds-radius-md);
+    color:var(--ds-color-text-3);
+    transition:border-color var(--dur-fast) var(--ease-out);
+  }
+  @media (hover:hover){ .search-box:hover{ border-color:var(--ds-color-border-hover); } }
+  .search-box:focus-within{
+    border-color:var(--ds-color-focus);
+    outline:2px solid var(--ds-color-focus);
+    outline-offset:-1px;
+  }
+  .search-box svg{ width:15px; height:15px; flex:none; }
+  .search-box input{
+    flex:1; min-width:0; border:0; background:transparent; outline:none;
+    font:inherit; font-size:var(--ds-text-sm); color:var(--ds-color-text);
+  }
+  .search-box input::placeholder{ color:var(--ds-ink-4); }
+
+  .top-actions{
+    display:flex; align-items:center; gap:var(--ds-space-2); margin-left:auto;
+  }
+
+  /* ============ 主阅读区 + 右侧社区信息栏 ============ */
+  .content{ padding:var(--ds-space-5) var(--ds-space-6) 56px; }
+  .grid{
+    max-width:1120px; margin:0 auto;
+    display:grid;
+    grid-template-columns:minmax(0, 1fr) 280px;
+    gap:var(--ds-space-5);
+    align-items:start;
+  }
+  .feed-col{
+    min-width:0;
+    display:flex; flex-direction:column; gap:var(--ds-space-3);
+  }
+
+  .side-col{
+    display:flex; flex-direction:column; gap:var(--ds-space-3);
+    position:sticky; top:76px;
+  }
+  .side-box{
+    background:var(--ds-color-surface);
+    border:1px solid var(--ds-color-border);
+    border-radius:var(--ds-radius-lg);
+    padding:var(--ds-space-4);
+    display:flex; flex-direction:column; gap:var(--ds-space-3);
+  }
+  .side-title{
+    font-size:var(--ds-text-base); font-weight:600; color:var(--ds-color-text);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .side-desc{
+    font-size:var(--ds-text-sm); color:var(--ds-color-text-3); line-height:1.6;
+  }
+  .side-rules{
+    margin:0; padding-left:16px;
+    display:flex; flex-direction:column; gap:6px;
+    font-size:var(--ds-text-xs); color:var(--ds-color-text-3); line-height:1.55;
+  }
+  .side-links{
+    display:flex; flex-direction:column; gap:4px;
+  }
+  .side-link-btn{
+    width:100%; text-align:left;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:7px 8px; border:0; border-radius:var(--ds-radius-sm);
+    background:transparent; color:var(--ds-color-text-2);
+    font-size:var(--ds-text-sm); cursor:pointer;
+    transition:background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  }
+  .side-link-btn span:last-child{ font-size:var(--ds-text-xs); color:var(--ds-ink-4); }
+  @media (hover:hover){
+    .side-link-btn:hover{ background:var(--ds-color-surface-soft); color:var(--ds-color-brand-text); }
+  }
+
+  /* 顶部版块标签条 */
+  .feed-bar{
+    background:var(--ds-color-surface);
+    border:1px solid var(--ds-color-border);
+    border-radius:var(--ds-radius-lg);
+    padding:0 var(--ds-space-4);
+    display:flex; align-items:center; justify-content:space-between;
+    gap:var(--ds-space-3);
+    min-height:46px;
+  }
+  .feed-bar-head{
+    display:flex; align-items:center; gap:var(--ds-space-3);
+  }
+  .masthead-title{
+    font-size:var(--ds-text-base); font-weight:600;
+    color:var(--ds-color-text); white-space:nowrap;
+  }
+  .masthead-sub{ display:none; }
+
+  .masthead-controls{
+    flex:1; min-width:0;
+    display:flex; align-items:center; justify-content:space-between;
+    gap:var(--ds-space-3);
+  }
+
+  .board-pills{
+    display:flex; align-items:center; gap:4px;
+    overflow-x:auto; scrollbar-width:none;
+  }
+  .board-pills::-webkit-scrollbar{ display:none; }
+  .pill-btn{
+    position:relative;
+    height:46px; padding:0 12px;
+    border:0; border-radius:0;
+    background:transparent;
+    color:var(--ds-color-text-3);
+    font-size:var(--ds-text-base); font-weight:400;
+    cursor:pointer; white-space:nowrap;
+    transition:color var(--dur-fast) var(--ease-out);
+  }
+  @media (hover:hover){
+    .pill-btn:hover{ color:var(--ds-color-text); }
+  }
+  .pill-btn[aria-pressed="true"]{
+    color:var(--ds-color-brand-text);
+    font-weight:600;
+  }
+  .pill-btn[aria-pressed="true"]::after{
+    content:"";
+    position:absolute; left:10px; right:10px; bottom:0;
+    height:2px; background:var(--ds-color-brand);
+    border-radius:2px 2px 0 0;
+  }
+
+  .feed-tools{
+    display:flex; align-items:center; gap:var(--ds-space-2); margin-left:auto;
+  }
+  .refresh-btn{
+    display:inline-flex; align-items:center; gap:5px;
+    height:30px; padding:0 var(--ds-space-2);
+    border:1px solid transparent;
+    border-radius:var(--ds-radius-sm);
+    background:transparent;
+    color:var(--ds-color-text-3);
+    font-size:var(--ds-text-xs); font-weight:400;
+    cursor:pointer;
+    transition:background-color var(--dur-fast) var(--ease-out),
+               color var(--dur-fast) var(--ease-out);
+  }
+  .refresh-btn svg{
+    width:13px; height:13px;
+    transition:transform var(--dur-slow) var(--ease-out);
+  }
+  .refresh-btn.is-spinning svg{ transform:rotate(180deg); }
+  @media (hover:hover){
+    .refresh-btn:hover{
+      background:var(--ds-color-surface-soft);
+      color:var(--ds-color-text);
+    }
+  }
+
+  /* ============ 紧凑论坛帖子列表 ============ */
+  .feed-list{
+    display:flex; flex-direction:column;
+    background:var(--ds-color-surface);
+    border:1px solid var(--ds-color-border);
+    border-radius:var(--ds-radius-lg);
+    overflow:hidden;
+  }
+  .feed-list.is-loading .post{ opacity:.55; pointer-events:none; }
+  .feed-loading-note{
+    padding:36px 20px; text-align:center;
+    font-size:var(--ds-text-sm); color:var(--ds-color-text-3);
+  }
+
+  .post{
+    display:flex; flex-direction:column; gap:6px;
+    text-decoration:none; color:inherit;
+    background:var(--ds-color-surface);
+    padding:14px 18px;
+    border-bottom:1px solid var(--ds-color-border);
+    cursor:pointer;
+    transition:background-color var(--dur-fast) var(--ease-out);
+  }
+  .post:last-child{ border-bottom:0; }
+  .post:focus-visible{
+    outline:2px solid var(--ds-color-focus);
+    outline-offset:-2px;
+  }
+  .post.is-pinned{ background:color-mix(in srgb, var(--ds-color-accent-soft) 55%, var(--ds-color-surface)); }
+  @media (hover:hover){
+    .post:hover{
+      background:var(--ds-color-surface-soft);
+      text-decoration:none;
+    }
+  }
+
+  .post-head{
+    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-2);
+  }
+  .post-author{
+    display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap;
+  }
+  .post-tags{
+    display:flex; align-items:center; gap:6px; flex:none;
+  }
+  .author-name{
+    font-size:var(--ds-text-xs); font-weight:600; color:var(--ds-color-text-2);
+  }
+  .post-dot{
+    color:var(--ds-ink-5); font-size:var(--ds-text-xs);
+  }
+  .post-time{
+    font-size:var(--ds-text-xs); color:var(--ds-ink-4);
+    font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+
+  .post-body{ display:flex; flex-direction:column; gap:4px; }
+  .post-title-row{
+    display:flex; align-items:baseline; gap:6px; flex-wrap:wrap;
+  }
+  .post-title{
+    font-size:15.5px; font-weight:600; color:var(--ds-color-text);
+    line-height:1.4; letter-spacing:-.01em;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  }
+  .post-title-link{
+    color:inherit; text-decoration:none;
+  }
+  @media (hover:hover){
+    .post:hover .post-title-link,
+    .post-title-link:hover{
+      color:var(--ds-color-brand-text);
+      text-decoration:none;
+    }
+  }
+  .post-excerpt{
+    font-size:var(--ds-text-sm); color:var(--ds-color-text-3);
+    line-height:1.58;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  }
+
+  /* 媒体双图槽 */
+  .post-media{
+    display:grid; grid-template-columns:repeat(2, minmax(0,1fr));
+    gap:var(--ds-space-2); margin-top:var(--ds-space-1);
+  }
+  .media-slot{
+    aspect-ratio:16 / 9;
+    border-radius:var(--ds-radius-sm);
+    background:var(--ds-color-surface-soft);
+    border:1px solid var(--ds-color-border);
+    padding:var(--ds-space-3);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+    color:var(--ds-color-text-3); font-size:var(--ds-text-xs); text-align:center;
+  }
+  .media-slot svg{ width:20px; height:20px; color:var(--ds-ink-4); }
+
+  /* 投票条 */
+  .poll-box{
+    display:flex; flex-direction:column; gap:var(--ds-space-2);
+    padding:var(--ds-space-3);
+    border-radius:var(--ds-radius-sm);
+    background:var(--ds-color-surface-soft);
+    border:1px solid var(--ds-color-border);
+    margin-top:var(--ds-space-1);
+  }
+  .poll-opt{
+    width:100%; min-height:34px; border-radius:4px;
+    background:var(--ds-color-surface);
+    border:1px solid var(--ds-color-border);
+    display:flex; align-items:center; justify-content:space-between;
+    gap:var(--ds-space-2); padding:0 var(--ds-space-3);
+    position:relative; overflow:hidden; cursor:pointer; text-align:left;
+    font-size:var(--ds-text-sm); color:var(--ds-color-text);
+  }
+  @media (hover:hover){ .poll-opt:hover{ border-color:var(--ds-color-border-hover); } }
+  .poll-fill{
+    position:absolute; inset:0 auto 0 0;
+    background:var(--ds-color-brand-soft); pointer-events:none;
+  }
+  .poll-label{ position:relative; z-index:1; font-weight:400; }
+  .poll-pct{
+    position:relative; z-index:1; font-size:var(--ds-text-xs);
+    color:var(--ds-color-text-3); font-variant-numeric:tabular-nums;
+  }
+
+  /* 帖子底栏操作 */
+  .post-foot{
+    display:flex; align-items:center; gap:var(--ds-space-2);
+    padding-top:var(--ds-space-1);
+  }
+  .act-chip{
+    height:28px; padding:0 var(--ds-space-2);
+    display:inline-flex; align-items:center; gap:6px;
+    border:1px solid transparent; border-radius:var(--ds-radius-sm);
+    background:transparent; color:var(--ds-color-text-3);
+    font-size:var(--ds-text-xs); font-variant-numeric:tabular-nums;
+    cursor:pointer;
+    transition:background-color var(--dur-fast) var(--ease-out),
+               color var(--dur-fast) var(--ease-out),
+               transform var(--dur-fast) var(--ease-out);
+  }
+  .act-chip svg{ width:15px; height:15px; }
+  .act-chip:active{ transform:scale(.96); }
+  @media (hover:hover){
+    .act-chip:hover{ background:var(--ds-color-surface-soft); color:var(--ds-color-text); }
+  }
+  .act-chip.is-active{
+    background:var(--ds-color-brand-soft);
+    color:var(--ds-color-brand-text);
+    font-weight:600;
+  }
+
+  /* ============ 版块网格视图 ============ */
+  .boards-grid{
+    display:grid; grid-template-columns:repeat(2, minmax(0,1fr));
+    gap:var(--ds-space-3);
+  }
+  .board-card{
+    width:100%;
+    display:flex; align-items:flex-start; gap:var(--ds-space-3);
+    padding:var(--ds-space-5);
+    background:var(--ds-color-surface);
+    border:1px solid var(--ds-color-border);
+    border-radius:var(--ds-radius-lg);
+    text-align:left; cursor:pointer;
+    transition:border-color var(--dur-fast) var(--ease-out),
+               background-color var(--dur-fast) var(--ease-out),
+               transform var(--dur-fast) var(--ease-out);
+  }
+  @media (hover:hover){
+    .board-card:hover{
+      border-color:var(--ds-color-border-hover);
+      background:var(--ds-color-surface-soft);
+    }
+  }
+  .board-card:active{ transform:scale(.99); }
+  .board-ico{
+    width:40px; height:40px; flex:none;
+    border-radius:var(--ds-radius-sm);
+    background:var(--ds-color-surface-soft);
+    border:1px solid var(--ds-color-border);
+    color:var(--ds-color-text-2);
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+  .board-ico svg{ width:18px; height:18px; }
+  .board-card:first-child .board-ico{
+    background:var(--ds-color-brand-soft);
+    border-color:transparent;
+    color:var(--ds-color-brand-text);
+  }
+  .board-info{ flex:1; min-width:0; }
+  .board-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .board-name{ font-size:var(--ds-text-base); font-weight:600; color:var(--ds-color-text); }
+  .board-desc{ font-size:var(--ds-text-sm); color:var(--ds-color-text-3); margin-top:4px; line-height:1.5; }
+
+  /* 个人资料顶卡 */
+  .me-card{
+    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-4);
+    flex-wrap:wrap;
+  }
+  .me-main{ display:flex; align-items:center; gap:var(--ds-space-3); }
+
+  /* ============ 发帖弹窗（短任务原地弹出） ============ */
+  .sheet-dialog{
+    padding:0; margin:auto; border:0; background:transparent;
+    width:min(580px, calc(100vw - 24px));
+    max-height:calc(100vh - 28px);
+    color:var(--ds-color-text); outline:none;
+  }
+  .sheet-dialog::backdrop{ background:var(--ds-color-backdrop); }
+  body:has(.sheet-dialog[open]){ overflow:hidden; }
+  .sheet-card{
+    background:var(--ds-color-surface);
+    border:1px solid var(--ds-color-border);
+    border-radius:var(--ds-radius-xl);
+    padding:var(--ds-space-6);
+    max-height:calc(100vh - 28px);
+    overflow-y:auto;
+    display:flex; flex-direction:column; gap:var(--ds-space-4);
+    box-shadow:var(--ds-shadow-float);
+  }
+  .sheet-head{
+    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3);
+  }
+  .sheet-title{ font-size:var(--ds-text-xl); font-weight:600; letter-spacing:-.015em; }
+
+  /* ============ 悬浮发帖按钮 ============ */
+  .fab{
+    position:fixed;
+    right:var(--ds-space-6); bottom:var(--ds-space-6);
+    height:44px; padding:0 var(--ds-space-4);
+    display:inline-flex; align-items:center; justify-content:center; gap:var(--ds-space-2);
+    border:1px solid var(--ds-color-brand);
+    border-radius:var(--ds-radius-pill);
+    background:var(--ds-color-brand);
+    color:var(--ds-color-on-brand);
+    font-size:var(--ds-text-base); font-weight:600;
+    cursor:pointer; z-index:18;
+    box-shadow:var(--ds-shadow-fab);
+    transition:background-color var(--dur-fast) var(--ease-out),
+               border-color var(--dur-fast) var(--ease-out),
+               transform var(--dur-fast) var(--ease-out);
+  }
+  .fab svg{ width:18px; height:18px; }
+  @media (hover:hover){
+    .fab:hover{ background:var(--ds-color-brand-hover); border-color:var(--ds-color-brand-hover); }
+  }
+  .fab:active{ transform:scale(.98); }
+
+  /* ============ 响应式 ============ */
+  @media (min-width:981px){
+    .fab{ display:none; }
+  }
+  @media (max-width:980px){
+    .grid{ grid-template-columns:minmax(0, 1fr); }
+    .side-col{ display:none; }
+  }
+
+  .mobile-search{ display:none; }
+
+  @media (max-width:760px){
+    .rail{
+      inset:auto 0 0 0;
+      width:100%;
+      height:calc(58px + env(safe-area-inset-bottom));
+      flex-direction:row; align-items:center; justify-content:space-around;
+      padding:0 var(--ds-space-2) env(safe-area-inset-bottom);
+      border-right:0; border-top:1px solid var(--ds-color-border);
+    }
+    .rail-brand{ display:none; }
+    .rail-nav{ flex:1; flex-direction:row; justify-content:space-around; gap:var(--ds-space-1); }
+    .rail-foot{
+      flex:none; margin:0; padding:0 0 0 var(--ds-space-1);
+      border-top:0; border-left:1px solid var(--ds-color-border); flex-direction:row;
+    }
+    .rail-btn{
+      min-width:52px; height:48px; padding:4px 6px;
+      flex-direction:column; justify-content:center; gap:2px;
+    }
+    .rail-ico{ width:20px; height:20px; }
+    .rail-ico svg{ width:18px; height:18px; }
+    .rail-label{
+      display:block; opacity:1; pointer-events:auto;
+      font-size:10px; line-height:1.1; font-weight:500;
+    }
+    .rail-btn[aria-current="page"]::before{
+      left:12px; right:12px; top:auto; bottom:0;
+      width:auto; height:3px; border-radius:3px 3px 0 0;
+    }
+
+    .page{ margin-left:0; padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
+    .topbar{ padding:0 var(--ds-space-4); }
+    .mobile-brand{ display:inline-flex; }
+    .search-box, .hide-sm{ display:none; }
+    .mobile-search{
+      display:flex; max-width:none; width:100%;
+    }
+
+    .content{ padding:var(--ds-space-3) var(--ds-space-3) var(--ds-space-8); }
+    .feed-bar{ padding:0 var(--ds-space-3); }
+    .pill-btn{ padding:0 8px; font-size:var(--ds-text-sm); }
+    .post{ padding:12px 14px; }
+    .boards-grid{ grid-template-columns:1fr; }
+
+    .fab{
+      right:var(--ds-space-4);
+      bottom:calc(68px + env(safe-area-inset-bottom));
+      width:46px; height:46px; padding:0;
+    }
+    .fab-text{ display:none; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ===== 左侧可展开图标栏 ===== -->
+  <aside class="rail">
+    <a class="rail-brand" href="index.html" aria-label="西街口首页">
+      <span class="rail-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19V9l8-4 8 4v10M9 19v-5a3 3 0 0 1 6 0v5"/>
+        </svg>
+      </span>
+      <span class="rail-brand-text">
+        <span class="rail-name" id="brandSiteName">西街口</span>
+      </span>
+    </a>
+
+    <nav class="rail-nav" aria-label="主导航">
+      <button class="rail-btn ds-pressable" type="button" data-nav="home" aria-label="广场首页" aria-current="page">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.5 10.6 12 3.4l8.5 7.2V20a1 1 0 0 1-1 1h-4.6v-6H9.1v6H4.5a1 1 0 0 1-1-1z"/>
+          </svg>
+        </span>
+        <span class="rail-label">广场</span>
+      </button>
+
+      <button class="rail-btn ds-pressable" type="button" data-nav="boards" aria-label="全部版块">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+            <rect x="3.6" y="3.6" width="7" height="7" rx="2"/>
+            <rect x="13.4" y="3.6" width="7" height="7" rx="2"/>
+            <rect x="3.6" y="13.4" width="7" height="7" rx="2"/>
+            <rect x="13.4" y="13.4" width="7" height="7" rx="2"/>
+          </svg>
+        </span>
+        <span class="rail-label">版块</span>
+      </button>
+
+      <button class="rail-btn ds-pressable" type="button" data-nav="saved" aria-label="我的收藏">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+            <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5V19a1 1 0 0 1-1.6.8L12 15l-6.4 4.8A1 1 0 0 1 4 19z"/>
+          </svg>
+        </span>
+        <span class="rail-label">收藏</span>
+      </button>
+
+      <button class="rail-btn ds-pressable" type="button" data-nav="me" aria-label="个人主页">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="12" cy="8.4" r="3.6"/><path d="M4.9 20c.9-3.3 3.7-5.3 7.1-5.3s6.2 2 7.1 5.3"/>
+          </svg>
+        </span>
+        <span class="rail-label">我的</span>
+      </button>
+    </nav>
+
+    <div class="rail-foot" id="railAdminFoot" hidden>
+      <a class="rail-btn ds-pressable" href="admin.html" aria-label="前往管理后台">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3.5 19 6v6c0 4-2.9 7.2-7 8.5-4.1-1.3-7-4.5-7-8.5V6z"/>
+          </svg>
+        </span>
+        <span class="rail-label">管理后台</span>
+      </a>
+    </div>
+  </aside>
+
+  <!-- ===== 内容区 ===== -->
+  <div class="page">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-main">
+          <a class="mobile-brand" href="index.html">
+            <span class="rail-logo" style="width:28px;height:28px" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px">
+                <path d="M4 19V9l8-4 8 4v10M9 19v-5a3 3 0 0 1 6 0v5"/>
+              </svg>
+            </span>
+            西街口
+          </a>
+
+          <label class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.4"/><path d="m16 16 4 4"/>
+            </svg>
+            <input type="search" id="globalSearch" placeholder="搜帖子、选课、失物招领…" aria-label="搜索论坛内容">
+          </label>
+
+          <div class="top-actions">
+            <button class="ds-icon-btn theme-btn" type="button" aria-label="切换到深色模式" aria-pressed="false">
+              <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 14.4A8.2 8.2 0 0 1 9.6 4a8.4 8.4 0 1 0 10.4 10.4z"/>
+              </svg>
+              <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/>
+              </svg>
+            </button>
+
+            <!-- 自动由 AuthModal 同步登录按钮或已登录用户胶囊 -->
+            <span data-auth-slot>
+              <button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-auth-open="login">登录</button>
+            </span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="grid">
+        <div class="feed-col">
+
+          <!-- 移动端搜索 -->
+          <label class="search-box mobile-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.4"/><path d="m16 16 4 4"/>
+            </svg>
+            <input type="search" id="mobileSearch" placeholder="搜帖子、选课、失物招领…" aria-label="移动端搜索论坛内容">
+          </label>
+
+          <!-- 顶栏版块标签 -->
+          <section class="feed-bar" aria-labelledby="viewTitle">
+            <div class="masthead-controls" id="homeControls">
+              <div class="board-pills" role="group" aria-label="版块筛选">
+                <button class="pill-btn" type="button" data-filter="all" aria-pressed="true">全部</button>
+                <button class="pill-btn" type="button" data-filter="discussion" aria-pressed="false">讨论帖</button>
+                <button class="pill-btn" type="button" data-filter="event" aria-pressed="false">重大事件</button>
+                <button class="pill-btn" type="button" data-filter="confession" aria-pressed="false">表白墙</button>
+              </div>
+
+              <div class="feed-tools">
+                <button class="refresh-btn" type="button" id="refreshBtn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.2"/>
+                  </svg>
+                  刷新
+                </button>
+              </div>
+            </div>
+            <h1 class="masthead-title" id="viewTitle" hidden>广场</h1>
+            <p class="masthead-sub" id="siteIntroText" hidden></p>
+          </section>
+
+          <!-- 审核提交提示条 -->
+          <div class="ds-card" id="submitNotice" hidden style="padding:10px 14px;background:var(--ds-color-brand-soft);border-color:var(--ds-color-border);display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--ds-text-sm)">
+            <span id="submitNoticeText">已提交，等待审核</span>
+            <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" id="closeNoticeBtn">关闭</button>
+          </div>
+
+          <!-- 个人名片（仅在已登录访问「我的」时展示） -->
+          <div class="ds-card me-card" id="meProfileCard" hidden></div>
+
+          <!-- 1. 信息流 -->
+          <div class="feed-list" id="panelHome" aria-busy="true">
+            <div class="post" aria-hidden="true" style="cursor:default;gap:10px">
+              <span class="ds-skel ds-skel--title" style="width:62%;height:18px"></span>
+              <span class="ds-skel" style="width:92%;height:12px"></span>
+              <span class="ds-skel" style="width:36%;height:12px"></span>
+            </div>
+            <div class="post" aria-hidden="true" style="cursor:default;gap:10px">
+              <span class="ds-skel ds-skel--title" style="width:54%;height:18px"></span>
+              <span class="ds-skel" style="width:86%;height:12px"></span>
+              <span class="ds-skel" style="width:40%;height:12px"></span>
+            </div>
+            <div class="post" aria-hidden="true" style="cursor:default;gap:10px">
+              <span class="ds-skel ds-skel--title" style="width:70%;height:18px"></span>
+              <span class="ds-skel" style="width:80%;height:12px"></span>
+              <span class="ds-skel" style="width:32%;height:12px"></span>
+            </div>
+          </div>
+
+          <div id="loadMoreWrap" hidden style="text-align:center;margin-top:4px">
+            <button class="ds-btn ds-btn--outline ds-btn--sm" type="button" id="loadMoreBtn">加载更多</button>
+          </div>
+
+          <!-- 2. 版块列表视图 -->
+          <div class="boards-grid" id="panelBoards" hidden></div>
+
+          <!-- 3. 空态 -->
+          <div class="ds-state" id="panelSaved" hidden>
+            <span class="ds-state-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+                <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5V19a1 1 0 0 1-1.6.8L12 15l-6.4 4.8A1 1 0 0 1 4 19z"/>
+              </svg>
+            </span>
+            <h2 class="ds-state-title" id="emptyStateTitle">暂无收藏</h2>
+            <p class="ds-state-desc" id="emptyStateDesc" hidden></p>
+            <div class="ds-state-actions">
+              <button class="ds-btn ds-btn--outline ds-btn--sm" type="button" id="backToHomeBtn">返回广场</button>
+            </div>
+          </div>
+
+          <!-- 4. 无权限 / 登录墙拦截态 -->
+          <div class="ds-state" id="panelMe" hidden>
+            <span class="ds-state-ico ds-state-ico--brand" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="10.5" width="16" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/>
+              </svg>
+            </span>
+            <h2 class="ds-state-title" id="authGateTitle">请先登录</h2>
+            <p class="ds-state-desc" id="authGateDesc" hidden></p>
+            <div class="ds-state-actions">
+              <button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-auth-open="login">登录</button>
+              <button class="ds-btn ds-btn--outline ds-btn--sm" type="button" data-auth-open="register">注册</button>
+            </div>
+          </div>
+
+          <!-- 5. 错误态 -->
+          <div class="ds-state" id="panelError" hidden role="alert">
+            <span class="ds-state-ico ds-state-ico--danger" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/>
+              </svg>
+            </span>
+            <h2 class="ds-state-title">加载失败</h2>
+            <p class="ds-state-desc" id="errorDesc" hidden></p>
+            <div class="ds-state-actions">
+              <button class="ds-btn ds-btn--primary ds-btn--sm" type="button" id="retryBtn">重试</button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- 右侧社区信息栏 -->
+        <aside class="side-col" aria-label="社区信息">
+          <div class="side-box">
+            <div class="side-title">
+              <span id="sideSiteName">西街口</span>
+              <span class="ds-badge ds-badge--brand">校内站</span>
+            </div>
+            <p class="side-desc" id="sideSiteIntro">本校同学自己的灌水、捞人、避雷与二手集散地。</p>
+            <button class="ds-btn ds-btn--primary ds-btn--block" type="button" id="sideComposeBtn">发新帖</button>
+          </div>
+
+          <div class="side-box">
+            <div class="side-title">常用版块</div>
+            <div class="side-links">
+              <button class="side-link-btn" type="button" data-side-board="discussion"><span>讨论帖</span><span>灌水 / 选课 / 二手</span></button>
+              <button class="side-link-btn" type="button" data-side-board="event"><span>重大事件</span><span>通知 / 活动 / 需审</span></button>
+              <button class="side-link-btn" type="button" data-side-board="confession"><span>表白墙</span><span>捞人 / 匿名树洞</span></button>
+            </div>
+          </div>
+
+          <div class="side-box">
+            <div class="side-title">发帖须知</div>
+            <ul class="side-rules">
+              <li>二手出物请写明自提地点和价格，少走弯路。</li>
+              <li>「重大事件」需站务核实后才会公开上墙。</li>
+              <li>表白墙支持匿名，请勿挂人或泄露他人隐私。</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <!-- ===== 原地发帖弹窗 ===== -->
+  <dialog class="sheet-dialog" id="composeDialog" aria-labelledby="composeTitle">
+    <form class="sheet-card" id="composeForm" novalidate>
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="composeTitle">发帖</h2>
+        <button class="ds-icon-btn" type="button" id="closeComposeBtn" aria-label="关闭发帖窗口">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+        </button>
+      </div>
+
+      <div class="ds-field">
+        <label class="ds-label" for="postBlock">版块</label>
+        <select class="ds-select" id="postBlock">
+          <option value="discussion">讨论帖</option>
+          <option value="event">重大事件</option>
+          <option value="confession">表白墙</option>
+        </select>
+        <span class="ds-help" id="eventReviewHint" hidden></span>
+      </div>
+
+      <div class="ds-field">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <label class="ds-label" for="postTitleInput">标题</label>
+          <span class="ds-help ds-num" id="postTitleCount">0 / 80</span>
+        </div>
+        <input class="ds-input" id="postTitleInput" type="text" maxlength="80" placeholder="标题（最多 80 字）">
+        <p class="err" id="postTitleErr" role="alert">请输入标题（1–80 字）</p>
+      </div>
+
+      <div class="ds-field">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <label class="ds-label" for="postContentInput">正文</label>
+          <span class="ds-help ds-num" id="postContentCount">0 / 5000</span>
+        </div>
+        <textarea class="ds-textarea" id="postContentInput" maxlength="5000" style="height:128px" placeholder="正文…"></textarea>
+        <p class="err" id="postContentErr" role="alert">请输入正文（1–5000 字）</p>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <label class="ds-switch" id="anonSwitchRow">
+          <input type="checkbox" id="postAnonCheck">
+          匿名
+        </label>
+        <div style="display:flex;gap:8px;margin-left:auto">
+          <button class="ds-btn ds-btn--ghost" type="button" id="cancelComposeBtn">取消</button>
+          <button class="ds-btn ds-btn--primary" type="submit" id="submitPostBtn">发布</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ===== 悬浮发帖按钮 ===== -->
+  <button class="fab" type="button" id="fabComposeBtn" aria-label="发布新帖">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14"/>
+    </svg>
+    <span class="fab-text">发帖</span>
+  </button>
+
+  <script src="components/auth-modal.js"></script>
+  <script>
+    (function () {
+      var VIEW_META = {
+        home:   { title: '广场' },
+        boards: { title: '版块' },
+        saved:  { title: '收藏' },
+        me:     { title: '我的' }
+      };
+
+      var urlParams = new URLSearchParams(location.search);
+      var initNav = urlParams.get('nav');
+      var initBlock = urlParams.get('block');
+      var initQuery = (urlParams.get('q') || '').trim();
+      var activeNav = VIEW_META[initNav] ? initNav : 'home';
+      var activeFilter = (initBlock && initBlock.trim()) ? initBlock.trim() : 'all';
+      var feedState = 'ready';
+      var wallBlocked = false;
+      var nextCursor = null;
+      var feedReqSeq = 0;
+      var lastComposeTrigger = null;
+
+      function syncUrlState() {
+        var params = new URLSearchParams();
+        if (activeNav && activeNav !== 'home') params.set('nav', activeNav);
+        if (activeNav === 'home' && activeFilter && activeFilter !== 'all') params.set('block', activeFilter);
+        var q = getSearchQuery();
+        if (activeNav === 'home' && q) params.set('q', q);
+        var qs = params.toString();
+        var nextUrl = location.pathname + (qs ? ('?' + qs) : '') + location.hash;
+        if (nextUrl !== location.pathname + location.search + location.hash) {
+          history.replaceState(null, '', nextUrl);
+        }
+      }
+
+      if (activeFilter !== 'all') {
+        document.querySelectorAll('.pill-btn').forEach(function (p) {
+          p.setAttribute('aria-pressed', p.getAttribute('data-filter') === activeFilter ? 'true' : 'false');
+        });
+      }
+
+      var titleEl = document.getElementById('viewTitle');
+      var siteIntroEl = document.getElementById('siteIntroText');
+      var homeControls = document.getElementById('homeControls');
+      var meProfileCard = document.getElementById('meProfileCard');
+      var panelHome = document.getElementById('panelHome');
+      var loadMoreWrap = document.getElementById('loadMoreWrap');
+      var loadMoreBtn = document.getElementById('loadMoreBtn');
+      var panelBoards = document.getElementById('panelBoards');
+      var panelSaved = document.getElementById('panelSaved');
+      var panelMe = document.getElementById('panelMe');
+      var panelError = document.getElementById('panelError');
+      var refreshBtn = document.getElementById('refreshBtn');
+      var submitNotice = document.getElementById('submitNotice');
+
+      function showErr(err, fallback) {
+        if (window.Toast) window.Toast.show((err && err.message) || fallback || '操作失败，请稍后重试', 'error');
+      }
+
+      function esc(s) {
+        return String(s || '').replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+
+      function fmtTime(iso) {
+        if (!iso) return '';
+        var parsed = Date.parse(iso);
+        if (!Number.isFinite(parsed)) return String(iso).slice(0, 10);
+        var diff = Math.max(0, Math.floor((Date.now() - parsed) / 60000));
+        if (diff < 1) return '刚刚';
+        if (diff < 60) return diff + ' 分钟前';
+        if (diff < 1440) return Math.floor(diff / 60) + ' 小时前';
+        var d = new Date(parsed);
+        var sameYear = d.getFullYear() === new Date().getFullYear();
+        return sameYear ? String(iso).slice(5, 10) : String(iso).slice(0, 10);
+      }
+
+      function safeHexColor(color) {
+        return /^#[0-9a-fA-F]{3,8}$/.test(String(color || '')) ? String(color) : '';
+      }
+
+      /* 统一遵循 docs/ui.md 头像单实现 */
+      function renderAvatar(author) {
+        if (!author || author.isAnonymous) {
+          return '<span class="av av--sm av--anon" aria-hidden="true">匿</span>';
+        }
+        var ch = esc((author.name || '校').slice(0, 1));
+        var hex = safeHexColor(author.nameColor);
+        var tone = hex ? ' data-tone="1" style="--av-color:' + hex + '"' : '';
+        return '<span class="av av--sm"' + tone + ' aria-hidden="true">' + ch + '</span>';
+      }
+
+      function renderPostCard(p) {
+        if (p && (p.type === 'timeline' || p.type === 'vote')) {
+          var isTl = p.type === 'timeline';
+          var extraBadges = '<span class="ds-badge ds-badge--accent">置顶</span>' +
+            '<span class="ds-badge">' + (isTl ? '大事记' : '投票') + '</span>';
+          var bodyHtml = isTl
+            ? '<p class="post-excerpt">' + esc(p.content || '') + '</p>'
+            : (Array.isArray(p.options) && p.options.length
+                ? '<div class="poll-box">' + p.options.map(function (opt) {
+                    var lbl = typeof opt === 'string' ? opt : (opt && opt.label) || '';
+                    return '<div class="poll-opt" style="cursor:default"><span class="poll-label">' + esc(lbl) + '</span></div>';
+                  }).join('') + '</div>'
+                : '');
+          return (
+            '<article class="post is-pinned" data-pinned-type="' + esc(p.type) + '" data-pinned-id="' + esc(p.id) + '" style="cursor:default">' +
+            '  <div class="post-body">' +
+            '    <div class="post-title-row">' +
+            '      <h2 class="post-title">' + esc(p.title) + '</h2>' +
+            '      <div class="post-tags">' + extraBadges + '</div>' +
+            '    </div>' +
+                 bodyHtml +
+            '  </div>' +
+            '  <div class="post-head">' +
+            '    <div class="post-author">' +
+            '      <span class="author-name">' + (isTl && p.eventDate ? esc(p.eventDate) : '校内公告') + '</span>' +
+            '      <span class="post-dot" aria-hidden="true">·</span>' +
+            '      <span class="post-time">' + esc(fmtTime(p.createdAt)) + '</span>' +
+            '    </div>' +
+            '  </div>' +
+            '</article>'
+          );
+        }
+
+        var author = p.author || {};
+        var nameHex = !author.isAnonymous ? safeHexColor(author.nameColor) : '';
+        var nameStyle = nameHex ? ' style="color:' + nameHex + '"' : '';
+        var badges = '';
+        if (p.isPinned) badges += '<span class="ds-badge ds-badge--accent">置顶</span>';
+        if (p.status === 'pending') badges += '<span class="ds-badge ds-badge--brand ds-badge--dot">待审核</span>';
+        if (author.badge) badges += '<span class="ds-badge">' + esc(author.badge) + '</span>';
+        if (p.block && p.block.name) badges += '<span class="ds-badge">' + esc(p.block.name) + '</span>';
+
+        var mediaHtml = '';
+        if (Array.isArray(p.media) && p.media.length) {
+          mediaHtml = '<div class="post-media">' + p.media.slice(0, 2).map(function (m) {
+            return '<div class="media-slot">' +
+              '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5.5-5.5L6 20"/></svg>' +
+              '<span>' + esc(m.caption || '附件图片') + '</span></div>';
+          }).join('') + '</div>';
+        }
+
+        var pollHtml = '';
+        if (p.poll && Array.isArray(p.poll.options) && p.poll.options.length) {
+          var totalVotes = p.poll.options.reduce(function (acc, o) { return acc + Number(o.votes || 0); }, 0);
+          var total = totalVotes || 1;
+          pollHtml = '<div class="poll-box" data-poll-post="' + esc(p.id) + '">' +
+            '<div class="ds-num" style="display:flex;justify-content:space-between;font-size:var(--ds-text-xs);color:var(--ds-color-text-3);margin-bottom:4px"><span>投票 · 共 ' + totalVotes + ' 票</span><span>点击选项投票</span></div>' +
+            p.poll.options.map(function (o, idx) {
+              var pct = totalVotes ? Math.round((Number(o.votes || 0) / total) * 100) : 0;
+              return '<button type="button" class="poll-opt" data-vote-idx="' + idx + '">' +
+                '<span class="poll-fill" style="width:' + pct + '%"></span>' +
+                '<span class="poll-label">' + esc(o.label) + '</span>' +
+                '<span class="poll-pct">' + Number(o.votes || 0) + ' 票 · ' + pct + '%</span>' +
+              '</button>';
+            }).join('') + '</div>';
+        }
+
+        var postHref = '/post/' + encodeURIComponent(p.id);
+
+        return (
+          '<article class="post' + (p.isPinned ? ' is-pinned' : '') + '" data-post-id="' + esc(p.id) + '" tabindex="0">' +
+          '  <div class="post-body">' +
+          '    <div class="post-title-row">' +
+          '      <h2 class="post-title"><a class="post-title-link" href="' + postHref + '">' + esc(p.title) + '</a></h2>' +
+          '      <div class="post-tags">' + badges + '</div>' +
+          '    </div>' +
+          '    <p class="post-excerpt">' + esc(p.content) + '</p>' +
+               mediaHtml +
+               pollHtml +
+          '  </div>' +
+          '  <div class="post-head">' +
+          '    <div class="post-author">' +
+                 renderAvatar(author) +
+          '      <span class="author-name"' + nameStyle + '>' + esc(author.name || '校内同学') + '</span>' +
+          '      <span class="post-dot" aria-hidden="true">·</span>' +
+          '      <span class="post-time">' + esc(fmtTime(p.createdAt)) + '</span>' +
+          '    </div>' +
+          '    <div class="post-foot">' +
+          '      <button type="button" class="act-chip' + (p.liked ? ' is-active' : '') + '" data-like-id="' + esc(p.id) + '" aria-label="点赞" aria-pressed="' + (p.liked ? 'true' : 'false') + '">' +
+          '        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 20.4 4.9 13.5a4.7 4.7 0 0 1 6.6-6.6l.5.5.5-.5a4.7 4.7 0 0 1 6.6 6.6z"/></svg>' +
+          '        <span>' + Number(p.likeCount || 0) + '</span>' +
+          '      </button>' +
+          '      <a class="act-chip" href="' + postHref + '#comments" data-comment-id="' + esc(p.id) + '" aria-label="查看评论">' +
+          '        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M20 12.5A7.5 7.5 0 0 1 8.4 19L4 20l1.1-4.1A7.5 7.5 0 1 1 20 12.5z"/></svg>' +
+          '        <span>' + Number(p.commentCount || 0) + '</span>' +
+          '      </a>' +
+          '      <button type="button" class="act-chip' + (p.bookmarked ? ' is-active' : '') + '" data-bm-id="' + esc(p.id) + '" aria-label="收藏" aria-pressed="' + (p.bookmarked ? 'true' : 'false') + '">' +
+          '        <svg viewBox="0 0 24 24" fill="' + (p.bookmarked ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5V19l-8-5.5L4 19z"/></svg>' +
+          '      </button>' +
+          '    </div>' +
+          '  </div>' +
+          '</article>'
+        );
+      }
+
+      function syncPanelsVisibility() {
+        var meta = VIEW_META[activeNav] || VIEW_META.home;
+        titleEl.textContent = meta.title;
+        titleEl.hidden = activeNav === 'home' && !wallBlocked;
+        if (window.Api && window.Api.config) {
+          if (window.Api.config.siteName) {
+            document.getElementById('brandSiteName').textContent = window.Api.config.siteName;
+            var sideName = document.getElementById('sideSiteName');
+            if (sideName) sideName.textContent = window.Api.config.siteName;
+          }
+          var intro = String(window.Api.config.siteIntro || '').trim();
+          siteIntroEl.textContent = intro;
+          siteIntroEl.hidden = true;
+          var sideIntro = document.getElementById('sideSiteIntro');
+          if (sideIntro && intro) sideIntro.textContent = intro;
+        }
+
+        var isHome = activeNav === 'home';
+        homeControls.hidden = !isHome || wallBlocked;
+        loadMoreWrap.hidden = !isHome || wallBlocked || !nextCursor || feedState === 'error';
+        var railAdminFoot = document.getElementById('railAdminFoot');
+        if (railAdminFoot) {
+          railAdminFoot.hidden = !(window.Api && window.Api.hasPermBit && window.Api.hasPermBit(24));
+        }
+
+        document.querySelectorAll('.rail-btn[data-nav]').forEach(function (btn) {
+          if (btn.getAttribute('data-nav') === activeNav) btn.setAttribute('aria-current', 'page');
+          else btn.removeAttribute('aria-current');
+        });
+
+        if (wallBlocked) {
+          meProfileCard.hidden = true;
+          panelHome.hidden = true;
+          panelBoards.hidden = true;
+          panelSaved.hidden = true;
+          panelError.hidden = true;
+          panelMe.hidden = false;
+          document.getElementById('authGateTitle').textContent = '仅限校内访问';
+          document.getElementById('authGateDesc').hidden = true;
+          return;
+        }
+
+        if (activeNav === 'home') {
+          meProfileCard.hidden = true;
+          panelBoards.hidden = true;
+          panelSaved.hidden = true;
+          panelMe.hidden = true;
+          panelError.hidden = feedState !== 'error';
+          panelHome.hidden = feedState === 'error';
+          panelHome.classList.toggle('is-loading', feedState === 'loading');
+        } else if (activeNav === 'boards') {
+          meProfileCard.hidden = true;
+          panelHome.hidden = true;
+          panelSaved.hidden = true;
+          panelMe.hidden = true;
+          panelError.hidden = true;
+          panelBoards.hidden = false;
+        }
+      }
+
+      async function loadHomeFeed(searchQuery, appendCursor) {
+        if (!window.Api || !window.Api.isOnline) {
+          panelHome.innerHTML = '<div class="ds-state"><h3 class="ds-state-title">离线预览模式</h3><p class="ds-state-desc">请运行 npm start 启动本地服务后查看完整帖子流。</p></div>';
+          syncPanelsVisibility();
+          return;
+        }
+        var reqId = ++feedReqSeq;
+        wallBlocked = false;
+        feedState = 'ready';
+        if (!appendCursor) {
+          nextCursor = null;
+          refreshBtn.classList.add('is-spinning');
+        } else {
+          loadMoreBtn.disabled = true;
+          loadMoreBtn.textContent = '正在加载…';
+        }
+        try {
+          var list = [];
+          if (searchQuery) {
+            var sRes = await window.Api.get('/api/search?q=' + encodeURIComponent(searchQuery));
+            if (reqId !== feedReqSeq) return;
+            list = sRes.data.items || [];
+            nextCursor = null;
+          } else {
+            var params = [];
+            if (activeFilter && activeFilter !== 'all') params.push('block=' + encodeURIComponent(activeFilter));
+            if (appendCursor) params.push('cursor=' + encodeURIComponent(appendCursor));
+            var q = params.length ? ('?' + params.join('&')) : '';
+            var res = await window.Api.get('/api/recommend' + q);
+            if (reqId !== feedReqSeq) return;
+            list = appendCursor
+              ? (res.data.items || [])
+              : (res.data.pinned || []).concat(res.data.items || []);
+            nextCursor = res.data.nextCursor || null;
+          }
+
+          if (!appendCursor && !list.length) {
+            syncPanelsVisibility();
+            panelHome.innerHTML = '';
+            panelHome.hidden = true;
+            loadMoreWrap.hidden = true;
+            document.getElementById('emptyStateTitle').textContent = searchQuery ? '无匹配结果' : '暂无帖子';
+            document.getElementById('emptyStateDesc').hidden = true;
+            panelSaved.hidden = false;
+            return;
+          }
+          panelSaved.hidden = true;
+          if (appendCursor) {
+            var existingIds = new Set();
+            panelHome.querySelectorAll('[data-post-id]').forEach(function (el) {
+              existingIds.add(el.getAttribute('data-post-id'));
+            });
+            var deduped = list.filter(function (it) { return !existingIds.has(String(it.id)); });
+            if (deduped.length) {
+              panelHome.insertAdjacentHTML('beforeend', deduped.map(renderPostCard).join(''));
+            }
+          } else {
+            panelHome.innerHTML = list.map(renderPostCard).join('');
+          }
+          syncPanelsVisibility();
+        } catch (err) {
+          if (reqId !== feedReqSeq) return;
+          if (err.status === 401) {
+            wallBlocked = true;
+            nextCursor = null;
+            syncPanelsVisibility();
+          } else if (appendCursor) {
+            showErr(err, '加载更多失败，请稍后重试');
+          } else {
+            feedState = 'error';
+            nextCursor = null;
+            var errDescEl = document.getElementById('errorDesc');
+            if (errDescEl) {
+              errDescEl.textContent = (err && err.message) || '网络异常，请检查连接后重试。';
+              errDescEl.hidden = false;
+            }
+            syncPanelsVisibility();
+          }
+        } finally {
+          if (reqId === feedReqSeq) {
+            panelHome.removeAttribute('aria-busy');
+            refreshBtn.classList.remove('is-spinning');
+            loadMoreBtn.disabled = false;
+            loadMoreBtn.textContent = '加载更多';
+          }
+        }
+      }
+
+      async function loadBoards() {
+        var reqId = ++feedReqSeq;
+        syncPanelsVisibility();
+        if (!window.Api || !window.Api.isOnline) {
+          panelBoards.innerHTML =
+            '<button class="board-card" type="button" data-goto-board="discussion"><span class="board-info"><span class="board-name">讨论帖</span></span></button>' +
+            '<button class="board-card" type="button" data-goto-board="event"><span class="board-info"><span class="board-name">重大事件</span></span></button>' +
+            '<button class="board-card" type="button" data-goto-board="confession"><span class="board-info"><span class="board-name">表白墙</span></span></button>';
+          return;
+        }
+        try {
+          var res = await window.Api.get('/api/block/list');
+          if (reqId !== feedReqSeq || activeNav !== 'boards') return;
+          panelBoards.innerHTML = (res.data.items || []).map(function (b) {
+            return (
+              '<button class="board-card" type="button" data-goto-board="' + esc(b.slug) + '">' +
+              '  <span class="board-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3.6" y="3.6" width="7" height="7" rx="2"/><rect x="13.4" y="3.6" width="7" height="7" rx="2"/><rect x="3.6" y="13.4" width="7" height="7" rx="2"/><rect x="13.4" y="13.4" width="7" height="7" rx="2"/></svg></span>' +
+              '  <span class="board-info">' +
+              '    <span class="board-head"><span class="board-name">' + esc(b.name) + '</span><span class="ds-badge ds-num">' + Number(b.post_count || 0) + '</span></span>' +
+              '  </span>' +
+              '</button>'
+            );
+          }).join('');
+        } catch (err) {
+          if (reqId !== feedReqSeq || activeNav !== 'boards') return;
+          if (err.status === 401) {
+            wallBlocked = true;
+            syncPanelsVisibility();
+          } else {
+            panelBoards.hidden = true;
+            panelError.hidden = false;
+          }
+        }
+      }
+
+      async function loadSaved() {
+        var reqId = ++feedReqSeq;
+        meProfileCard.hidden = true;
+        panelBoards.hidden = true;
+        panelError.hidden = true;
+        panelHome.hidden = true;
+        panelSaved.hidden = true;
+
+        if (!window.Api || !window.Api.user) {
+          panelSaved.hidden = true;
+          document.getElementById('authGateTitle').textContent = '登录后查看收藏';
+          document.getElementById('authGateDesc').textContent = '登录后可同步查看你收藏的帖子。';
+          document.getElementById('authGateDesc').hidden = false;
+          panelMe.hidden = false;
+          return;
+        }
+
+        try {
+          var res = await window.Api.get('/api/post?saved=1');
+          if (reqId !== feedReqSeq || activeNav !== 'saved') return;
+          var items = res.data.items || [];
+          if (!items.length) {
+            panelHome.hidden = true;
+            panelMe.hidden = true;
+            document.getElementById('emptyStateTitle').textContent = '暂无收藏';
+            document.getElementById('emptyStateDesc').hidden = true;
+            panelSaved.hidden = false;
+          } else {
+            panelSaved.hidden = true;
+            panelMe.hidden = true;
+            panelHome.innerHTML = items.map(renderPostCard).join('');
+            panelHome.hidden = false;
+          }
+        } catch (err) {
+          if (reqId !== feedReqSeq || activeNav !== 'saved') return;
+          panelHome.hidden = true;
+          if (err && err.status === 401) {
+            document.getElementById('authGateTitle').textContent = '请先登录';
+            document.getElementById('authGateDesc').hidden = true;
+            panelMe.hidden = false;
+          } else {
+            panelError.hidden = false;
+          }
+        }
+      }
+
+      async function loadMe() {
+        var reqId = ++feedReqSeq;
+        panelBoards.hidden = true;
+        panelSaved.hidden = true;
+        panelError.hidden = true;
+        panelHome.hidden = true;
+
+        var u = window.Api && window.Api.user;
+        if (!u) {
+          meProfileCard.hidden = true;
+          document.getElementById('authGateTitle').textContent = '请先登录';
+          document.getElementById('authGateDesc').hidden = true;
+          panelMe.hidden = false;
+          return;
+        }
+
+        panelMe.hidden = true;
+        meProfileCard.innerHTML =
+          '<div class="me-main">' +
+             renderAvatar({ name: u.name, nameColor: u.nameColor, isAnonymous: false }) +
+          '  <div>' +
+          '    <div style="display:flex;align-items:center;gap:8px">' +
+          '      <strong style="font-size:var(--ds-text-lg)">' + esc(u.name) + '</strong>' +
+                 (u.badge ? '<span class="ds-badge ds-badge--brand">' + esc(u.badge) + '</span>' : '') +
+          '      <span class="ds-badge ds-num">Lv.' + Number(u.level || 1) + '</span>' +
+          '    </div>' +
+          '    <p style="font-size:var(--ds-text-xs);color:var(--ds-color-text-3);margin-top:2px" class="ds-num">' + esc(u.studentId) + '</p>' +
+          '  </div>' +
+          '</div>' +
+          '<button class="ds-btn ds-btn--outline ds-btn--sm" type="button" data-auth-logout>退出</button>';
+        meProfileCard.hidden = false;
+
+        try {
+          var res = await window.Api.get('/api/post?mine=1');
+          if (reqId !== feedReqSeq || activeNav !== 'me') return;
+          var items = res.data.items || [];
+          if (!items.length) {
+            panelHome.hidden = true;
+            document.getElementById('emptyStateTitle').textContent = '暂无发布';
+            document.getElementById('emptyStateDesc').hidden = true;
+            panelSaved.hidden = false;
+          } else {
+            panelHome.innerHTML = items.map(renderPostCard).join('');
+            panelHome.hidden = false;
+          }
+        } catch (err) {
+          if (reqId !== feedReqSeq || activeNav !== 'me') return;
+          if (err && err.status === 401) {
+            meProfileCard.hidden = true;
+            document.getElementById('authGateTitle').textContent = '请先登录';
+            document.getElementById('authGateDesc').hidden = true;
+            panelMe.hidden = false;
+          } else {
+            panelError.hidden = false;
+          }
+        }
+      }
+
+      function getSearchQuery() {
+        return searchInput ? searchInput.value.trim() : '';
+      }
+
+      function refreshActiveView() {
+        syncPanelsVisibility();
+        syncUrlState();
+        if (activeNav === 'home') loadHomeFeed(getSearchQuery());
+        else if (activeNav === 'boards') loadBoards();
+        else if (activeNav === 'saved') loadSaved();
+        else if (activeNav === 'me') loadMe();
+      }
+
+      /* 导航与胶囊筛选事件 */
+      document.querySelector('.rail').addEventListener('click', function (e) {
+        var btn = e.target.closest('.rail-btn[data-nav]');
+        if (!btn) return;
+        activeNav = btn.getAttribute('data-nav');
+        feedState = 'ready';
+        refreshActiveView();
+      });
+
+      document.getElementById('closeNoticeBtn').addEventListener('click', function () {
+        submitNotice.hidden = true;
+      });
+
+      document.querySelector('.board-pills').addEventListener('click', function (e) {
+        var btn = e.target.closest('.pill-btn');
+        if (!btn) return;
+        activeFilter = btn.getAttribute('data-filter') || 'all';
+        if (searchInput) searchInput.value = '';
+        if (mobileSearchInput) mobileSearchInput.value = '';
+        document.querySelectorAll('.pill-btn').forEach(function (p) {
+          p.setAttribute('aria-pressed', p === btn ? 'true' : 'false');
+        });
+        syncUrlState();
+        loadHomeFeed();
+      });
+
+      refreshBtn.addEventListener('click', function () {
+        feedState = 'ready';
+        loadHomeFeed(searchInput ? searchInput.value.trim() : '');
+      });
+      document.getElementById('retryBtn').addEventListener('click', function () {
+        feedState = 'ready';
+        refreshActiveView();
+      });
+      document.getElementById('backToHomeBtn').addEventListener('click', function () {
+        activeNav = 'home';
+        activeFilter = 'all';
+        if (searchInput) searchInput.value = '';
+        if (mobileSearchInput) mobileSearchInput.value = '';
+        document.querySelectorAll('.pill-btn').forEach(function (p) {
+          p.setAttribute('aria-pressed', p.getAttribute('data-filter') === 'all' ? 'true' : 'false');
+        });
+        refreshActiveView();
+      });
+
+      panelBoards.addEventListener('click', function (e) {
+        var card = e.target.closest('[data-goto-board]');
+        if (!card) return;
+        activeFilter = card.getAttribute('data-goto-board');
+        activeNav = 'home';
+        if (searchInput) searchInput.value = '';
+        if (mobileSearchInput) mobileSearchInput.value = '';
+        document.querySelectorAll('.pill-btn').forEach(function (p) {
+          p.setAttribute('aria-pressed', p.getAttribute('data-filter') === activeFilter ? 'true' : 'false');
+        });
+        refreshActiveView();
+      });
+
+      loadMoreBtn.addEventListener('click', function () {
+        if (nextCursor) loadHomeFeed('', nextCursor);
+      });
+
+      /* 帖子列表交互：点赞 / 收藏 / 投票 / 跳转独立帖子详情页 + 键盘无障碍 */
+      function gotoPost(postId, hash) {
+        if (!postId) return;
+        location.href = '/post/' + encodeURIComponent(postId) + (hash || '');
+      }
+
+      panelHome.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        if (e.target.closest('button, a, input, textarea')) return;
+        var card = e.target.closest('.post[data-post-id]');
+        if (card) {
+          e.preventDefault();
+          gotoPost(card.getAttribute('data-post-id'));
+        }
+      });
+
+      panelHome.addEventListener('click', async function (e) {
+        if (e.target.closest('a')) return;
+
+        var likeBtn = e.target.closest('[data-like-id]');
+        if (likeBtn) {
+          e.stopPropagation();
+          if (likeBtn.disabled) return;
+          if (!window.Api || !window.Api.user) { window.AuthModal.open('login', likeBtn); return; }
+          likeBtn.disabled = true;
+          try {
+            var lr = await window.Api.post('/api/like', { id: likeBtn.getAttribute('data-like-id') });
+            likeBtn.classList.toggle('is-active', lr.data.liked);
+            likeBtn.setAttribute('aria-pressed', lr.data.liked ? 'true' : 'false');
+            likeBtn.querySelector('span').textContent = lr.data.likeCount;
+          } catch (err) {
+            if (err && err.status === 401) window.AuthModal.open('login', likeBtn);
+            showErr(err, '点赞失败');
+          } finally {
+            likeBtn.disabled = false;
+          }
+          return;
+        }
+
+        var bmBtn = e.target.closest('[data-bm-id]');
+        if (bmBtn) {
+          e.stopPropagation();
+          if (bmBtn.disabled) return;
+          if (!window.Api || !window.Api.user) { window.AuthModal.open('login', bmBtn); return; }
+          bmBtn.disabled = true;
+          try {
+            var br = await window.Api.post('/api/bookmark', { id: bmBtn.getAttribute('data-bm-id') });
+            bmBtn.classList.toggle('is-active', br.data.bookmarked);
+            bmBtn.setAttribute('aria-pressed', br.data.bookmarked ? 'true' : 'false');
+            var bmSvg = bmBtn.querySelector('svg');
+            if (bmSvg) bmSvg.setAttribute('fill', br.data.bookmarked ? 'currentColor' : 'none');
+            if (activeNav === 'saved' && !br.data.bookmarked) loadSaved();
+          } catch (err) {
+            if (err && err.status === 401) window.AuthModal.open('login', bmBtn);
+            showErr(err, '收藏失败');
+          } finally {
+            bmBtn.disabled = false;
+          }
+          return;
+        }
+
+        var voteBtn = e.target.closest('[data-vote-idx]');
+        if (voteBtn) {
+          e.stopPropagation();
+          if (voteBtn.disabled) return;
+          if (!window.Api || !window.Api.user) { window.AuthModal.open('login', voteBtn); return; }
+          var pollBox = voteBtn.closest('[data-poll-post]');
+          var pollBtns = pollBox ? pollBox.querySelectorAll('[data-vote-idx]') : [voteBtn];
+          pollBtns.forEach(function (b) { b.disabled = true; });
+          try {
+            await window.Api.post('/api/vote/cast', {
+              postId: pollBox.getAttribute('data-poll-post'),
+              optionIndex: Number(voteBtn.getAttribute('data-vote-idx'))
+            });
+            refreshActiveView();
+          } catch (err) {
+            pollBtns.forEach(function (b) { b.disabled = false; });
+            if (err && err.status === 401) window.AuthModal.open('login', voteBtn);
+            showErr(err, '投票失败');
+          }
+          return;
+        }
+
+        var card = e.target.closest('.post[data-post-id]');
+        if (card) {
+          var sel = window.getSelection && window.getSelection().toString();
+          if (sel) return;
+          gotoPost(card.getAttribute('data-post-id'));
+        }
+      });
+
+      /* 原地发帖弹窗 */
+      var composeDialog = document.getElementById('composeDialog');
+      function openComposeModal(triggerEl) {
+        if (!window.Api || !window.Api.isOnline || !window.Api.user) {
+          window.AuthModal.open('login', triggerEl);
+          return;
+        }
+        lastComposeTrigger = triggerEl;
+        syncComposeBlock();
+        composeDialog.showModal();
+      }
+      document.getElementById('fabComposeBtn').addEventListener('click', function (e) {
+        openComposeModal(e.currentTarget);
+      });
+      var sideComposeBtn = document.getElementById('sideComposeBtn');
+      if (sideComposeBtn) {
+        sideComposeBtn.addEventListener('click', function (e) {
+          openComposeModal(e.currentTarget);
+        });
+      }
+      document.querySelectorAll('[data-side-board]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeFilter = btn.getAttribute('data-side-board') || 'all';
+          activeNav = 'home';
+          if (searchInput) searchInput.value = '';
+          if (mobileSearchInput) mobileSearchInput.value = '';
+          document.querySelectorAll('.pill-btn').forEach(function (p) {
+            p.setAttribute('aria-pressed', p.getAttribute('data-filter') === activeFilter ? 'true' : 'false');
+          });
+          refreshActiveView();
+        });
+      });
+      function hasComposeDraft() {
+        return Boolean(postTitleInput.value.trim() || postContentInput.value.trim());
+      }
+      function requestCloseCompose() {
+        if (hasComposeDraft() && !window.confirm('当前有未发布的内容，确定放弃并关闭吗？')) return;
+        composeDialog.close();
+      }
+      document.getElementById('closeComposeBtn').addEventListener('click', requestCloseCompose);
+      document.getElementById('cancelComposeBtn').addEventListener('click', requestCloseCompose);
+      composeDialog.addEventListener('click', function (e) { if (e.target === composeDialog) requestCloseCompose(); });
+      composeDialog.addEventListener('cancel', function (e) {
+        if (hasComposeDraft() && !window.confirm('当前有未发布的内容，确定放弃并关闭吗？')) {
+          e.preventDefault();
+        }
+      });
+      composeDialog.addEventListener('close', function () {
+        if (lastComposeTrigger && typeof lastComposeTrigger.focus === 'function' && document.contains(lastComposeTrigger)) {
+          lastComposeTrigger.focus();
+        }
+        lastComposeTrigger = null;
+      });
+
+      function syncComposeBlock() {
+        var val = document.getElementById('postBlock').value;
+        var isEvent = val === 'event';
+        var allowAnon = !(window.Api && window.Api.config && window.Api.config.allowAnonymous === false);
+        var hintEl = document.getElementById('eventReviewHint');
+        if (hintEl) {
+          hintEl.textContent = isEvent ? '重大事件需经管理员审核通过后公开展示' : '';
+          hintEl.hidden = !isEvent;
+        }
+        document.getElementById('anonSwitchRow').hidden = isEvent || !allowAnon;
+        if (isEvent || !allowAnon) document.getElementById('postAnonCheck').checked = false;
+        else if (val === 'confession') document.getElementById('postAnonCheck').checked = true;
+      }
+      document.getElementById('postBlock').addEventListener('change', syncComposeBlock);
+
+      var postTitleInput = document.getElementById('postTitleInput');
+      var postContentInput = document.getElementById('postContentInput');
+      var postTitleCount = document.getElementById('postTitleCount');
+      var postContentCount = document.getElementById('postContentCount');
+      function updateComposeCounts() {
+        if (postTitleCount) postTitleCount.textContent = postTitleInput.value.length + ' / 80';
+        if (postContentCount) postContentCount.textContent = postContentInput.value.length + ' / 5000';
+      }
+      postTitleInput.addEventListener('input', function () {
+        document.getElementById('postTitleErr').classList.remove('on');
+        postTitleInput.setAttribute('aria-invalid', 'false');
+        updateComposeCounts();
+      });
+      postContentInput.addEventListener('input', function () {
+        document.getElementById('postContentErr').classList.remove('on');
+        postContentInput.setAttribute('aria-invalid', 'false');
+        updateComposeCounts();
+      });
+
+      document.getElementById('composeForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var tVal = postTitleInput.value.trim();
+        var cVal = postContentInput.value.trim();
+        var tBad = !tVal || tVal.length > 80;
+        var cBad = !cVal || cVal.length > 5000;
+        document.getElementById('postTitleErr').classList.toggle('on', tBad);
+        document.getElementById('postContentErr').classList.toggle('on', cBad);
+        postTitleInput.setAttribute('aria-invalid', tBad ? 'true' : 'false');
+        postContentInput.setAttribute('aria-invalid', cBad ? 'true' : 'false');
+        if (tBad) { postTitleInput.focus(); return; }
+        if (cBad) { postContentInput.focus(); return; }
+
+        var btn = document.getElementById('submitPostBtn');
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.textContent = '发布中…';
+        try {
+          var res = await window.Api.post('/api/post', {
+            block: document.getElementById('postBlock').value,
+            title: tVal,
+            content: cVal,
+            isAnonymous: document.getElementById('postAnonCheck').checked
+          });
+          postTitleInput.value = '';
+          postContentInput.value = '';
+          updateComposeCounts();
+          composeDialog.close();
+          if (res.data && res.data.needsReview) {
+            document.getElementById('submitNoticeText').textContent = '已提交，等待审核';
+            submitNotice.hidden = false;
+          }
+          activeNav = 'home';
+          refreshActiveView();
+        } catch (err) {
+          if (err && err.status === 401) { composeDialog.close(); window.AuthModal.open('login'); }
+          showErr(err, '发帖失败，请检查输入内容');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '发布';
+        }
+      });
+
+      /* 搜索输入回车与快捷键（桌面 + 移动端同步） */
+      var searchInput = document.getElementById('globalSearch');
+      var mobileSearchInput = document.getElementById('mobileSearch');
+      if (initQuery) {
+        if (searchInput) searchInput.value = initQuery;
+        if (mobileSearchInput) mobileSearchInput.value = initQuery;
+      }
+      var searchTimer = null;
+      function onSearchInput(srcEl) {
+        var val = srcEl.value;
+        if (srcEl === searchInput && mobileSearchInput) mobileSearchInput.value = val;
+        if (srcEl === mobileSearchInput && searchInput) searchInput.value = val;
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () {
+          activeNav = 'home';
+          syncPanelsVisibility();
+          syncUrlState();
+          loadHomeFeed(val.trim());
+        }, 240);
+      }
+      searchInput.addEventListener('input', function () { onSearchInput(searchInput); });
+      if (mobileSearchInput) {
+        mobileSearchInput.addEventListener('input', function () { onSearchInput(mobileSearchInput); });
+      }
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          var tag = (document.activeElement && document.activeElement.tagName) || '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+          if (searchInput && searchInput.offsetParent !== null) {
+            e.preventDefault();
+            searchInput.focus();
+          }
+        }
+      });
+
+      /* 监听 bootstrap 完成与登录态变更自动刷新 */
+      if (window.Api) {
+        window.Api.subscribe(function (st) {
+          if (st.ready) refreshActiveView();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

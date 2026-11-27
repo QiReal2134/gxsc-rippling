@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>设计规范 · ColorBrush 1—7 墨色梯度</title>
+<script src="js/prefs.js"></script>
+<link rel="stylesheet" href="ds.css">
+<link rel="stylesheet" href="components/avatar.css">
+<style>
+  .topbar{
+    position:sticky; top:0; z-index:15;
+    height:56px;
+    background:var(--ds-color-bg);
+    border-bottom:1px solid var(--ds-color-border);
+    padding:0 var(--ds-space-6);
+  }
+  .topbar-inner{
+    max-width:1080px; height:100%; margin:0 auto;
+    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3);
+  }
+  .brand-link{
+    display:inline-flex; align-items:center; gap:var(--ds-space-2);
+    font-size:var(--ds-text-base); font-weight:600; color:var(--ds-color-text);
+    text-decoration:none;
+  }
+  @media (hover:hover){ .brand-link:hover{ text-decoration:none; } }
+  .brand-mark{
+    width:28px; height:28px; border-radius:var(--ds-radius-sm);
+    background:var(--ds-color-brand); color:var(--ds-color-on-brand);
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+  .brand-mark svg{ width:15px; height:15px; }
+  .top-actions{ display:flex; align-items:center; gap:var(--ds-space-2); }
+
+  .wrap{ max-width:1080px; margin:0 auto; padding:var(--ds-space-8) var(--ds-space-6) 64px; }
+
+  /* 样张手册刊头 */
+  .hero{
+    padding-bottom:var(--ds-space-6);
+    margin-bottom:var(--ds-space-6);
+    border-bottom:1px solid var(--ds-color-border);
+    display:flex; align-items:flex-end; justify-content:space-between;
+    gap:var(--ds-space-5); flex-wrap:wrap;
+  }
+  .hero h1{
+    font-size:var(--ds-text-3xl); font-weight:600;
+    letter-spacing:-.025em; line-height:1.15;
+  }
+  .hero-sub{
+    margin-top:var(--ds-space-2);
+    font-size:var(--ds-text-base); color:var(--ds-color-text-3);
+    max-width:60ch; line-height:1.65;
+  }
+  .copy-toast{
+    font-size:var(--ds-text-xs); font-weight:600;
+    color:var(--ds-color-brand-text);
+    background:var(--ds-color-brand-soft);
+    padding:4px var(--ds-space-3);
+    border-radius:var(--ds-radius-pill);
+    opacity:0;
+    transition:opacity var(--dur-fast) var(--ease-out);
+  }
+  .copy-toast.show{ opacity:1; }
+
+  /* 12 栏 */
+  .grid{ display:grid; grid-template-columns:repeat(12, minmax(0,1fr)); gap:var(--ds-gap); }
+  .col-12{ grid-column:1 / -1; }
+  .col-7{ grid-column:1 / span 7; }
+  .col-5{ grid-column:8 / span 5; }
+
+  .card{
+    background:var(--ds-color-surface);
+    border:1px solid var(--ds-color-border);
+    border-radius:var(--ds-radius-lg);
+    overflow:hidden;
+  }
+
+  /* 墨阶样张行 */
+  .row{
+    display:grid;
+    grid-template-columns:64px minmax(0,1fr) auto;
+    gap:var(--ds-space-4);
+    align-items:center;
+    padding:var(--ds-space-5) var(--ds-space-6);
+    cursor:pointer;
+    transition:background-color var(--dur-fast) var(--ease-out);
+  }
+  @media (hover:hover){
+    .row:hover{ background:var(--ds-color-surface-soft); }
+  }
+  .row + .row{ border-top:1px solid var(--ds-color-border); }
+
+  .lvl{
+    display:flex; flex-direction:column; gap:2px;
+    font-variant-numeric:tabular-nums;
+  }
+  .lvl b{
+    font-size:var(--ds-text-xl); font-weight:600;
+    line-height:1; letter-spacing:-.02em; color:var(--ds-color-text);
+  }
+  .lvl span{ font-size:var(--ds-text-xs); color:var(--ds-ink-4); }
+
+  .sample{ display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .sample .aa{ font-size:var(--ds-text-xl); font-weight:600; letter-spacing:-.015em; line-height:1.3; }
+  .sample .body{ font-size:var(--ds-text-base); line-height:1.55; }
+  .sample .role{ font-size:var(--ds-text-xs); color:var(--ds-color-text-3); margin-top:2px; }
+
+  .meta{
+    text-align:right; font-size:var(--ds-text-xs); line-height:1.7;
+    color:var(--ds-color-text-3); font-variant-numeric:tabular-nums;
+  }
+  .meta b{
+    display:block; font:600 var(--ds-text-sm)/1.4 var(--ds-mono);
+    color:var(--ds-color-text);
+  }
+  .meta span{ display:block; }
+  .meta em{ font-style:normal; color:var(--ds-ink-4); }
+
+  /* 对比度阶梯图 */
+  .chart{ padding:var(--ds-space-5); display:flex; flex-direction:column; gap:var(--ds-space-3); }
+  .sec-title{ font-size:var(--ds-text-base); font-weight:600; color:var(--ds-color-text); }
+  .sec-sub{ font-size:var(--ds-text-xs); color:var(--ds-color-text-3); margin-top:2px; }
+  .bar-row{
+    display:grid; grid-template-columns:44px minmax(0,1fr) 96px;
+    gap:var(--ds-space-3); align-items:center;
+  }
+  .bar-label{ font-size:var(--ds-text-xs); font-weight:600; color:var(--ds-color-text-2); font-variant-numeric:tabular-nums; }
+  .track{ height:8px; border-radius:4px; background:var(--ds-color-surface-soft); overflow:hidden; }
+  .fill{ height:100%; border-radius:4px; }
+  .bar-val{ font-size:var(--ds-text-xs); color:var(--ds-color-text-2); text-align:right; font-variant-numeric:tabular-nums; }
+  .bar-val em{ font-style:normal; color:var(--ds-ink-4); }
+
+  /* 品牌芯片（可点击复制变量） */
+  .chips-box{ padding:var(--ds-space-5); display:flex; flex-direction:column; gap:var(--ds-space-3); }
+  .chips{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:var(--ds-space-2); }
+  .chip{
+    display:flex; align-items:center; gap:var(--ds-space-2);
+    border:1px solid var(--ds-color-border); border-radius:var(--ds-radius-sm);
+    padding:var(--ds-space-2);
+    background:var(--ds-color-surface);
+    font-size:var(--ds-text-xs); color:var(--ds-color-text-3);
+    cursor:pointer; text-align:left;
+    transition:border-color var(--dur-fast) var(--ease-out),
+               background-color var(--dur-fast) var(--ease-out),
+               transform var(--dur-fast) var(--ease-out);
+  }
+  @media (hover:hover){
+    .chip:hover{ border-color:var(--ds-color-border-hover); background:var(--ds-color-surface-soft); }
+  }
+  .chip:active{ transform:scale(.98); }
+  .dot{
+    width:24px; height:24px; border-radius:4px; flex:none;
+    border:1px solid var(--ds-color-border);
+  }
+  .chip-info{ min-width:0; display:flex; flex-direction:column; gap:1px; }
+  .chip b{ color:var(--ds-color-text); font-weight:600; font-size:var(--ds-text-xs); }
+  .chip-hex{ font-family:var(--ds-mono); font-size:11px; color:var(--ds-color-text-3); }
+
+  /* 五条硬规则与映射表 */
+  .rules{ padding:var(--ds-space-5) var(--ds-space-6); }
+  .rules h2{ font-size:var(--ds-text-lg); font-weight:600; margin-bottom:var(--ds-space-3); }
+  .rules ol{ margin:0; padding-left:18px; display:flex; flex-direction:column; gap:var(--ds-space-2); }
+  .rules li{ font-size:var(--ds-text-base); color:var(--ds-color-text-2); line-height:1.6; }
+  .rules li b{ color:var(--ds-color-text); font-weight:600; }
+
+  .map{ padding:0 var(--ds-space-6) var(--ds-space-5); overflow-x:auto; }
+  .map table{ width:100%; border-collapse:collapse; font-size:var(--ds-text-sm); }
+  .map th, .map td{ text-align:left; padding:10px 8px; border-top:1px solid var(--ds-color-border); }
+  .map th{ color:var(--ds-color-text-3); font-weight:600; font-size:var(--ds-text-xs); }
+  .map td{ color:var(--ds-color-text-2); }
+  code{
+    font:500 12px/1.4 var(--ds-mono);
+    color:var(--ds-color-text); background:var(--ds-color-surface-soft);
+    padding:2px 6px; border-radius:4px;
+  }
+
+  .foot{ margin-top:var(--ds-space-4); font-size:var(--ds-text-xs); color:var(--ds-color-text-3); }
+
+  @media (max-width:860px){
+    .topbar{ padding:0 var(--ds-space-4); }
+    .wrap{ padding:var(--ds-space-5) var(--ds-space-4) 48px; }
+    .hero h1{ font-size:var(--ds-text-2xl); }
+    .col-7, .col-5{ grid-column:1 / -1; }
+    .row{ grid-template-columns:52px minmax(0,1fr); padding:var(--ds-space-4); }
+    .meta{ grid-column:1 / -1; text-align:left; display:flex; gap:var(--ds-space-3); flex-wrap:wrap; }
+    .meta b{ display:inline; }
+    .rules, .map{ padding-left:var(--ds-space-4); padding-right:var(--ds-space-4); }
+  }
+
+  @media (max-width:560px){
+    .hide-xs{ display:none; }
+    .chips{ grid-template-columns:1fr; }
+    .bar-row{
+      grid-template-columns:1fr auto;
+      grid-template-areas:"label val" "track track";
+      gap:6px var(--ds-space-2);
+    }
+    .bar-label{ grid-area:label; }
+    .bar-val{ grid-area:val; }
+    .track{ grid-area:track; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand-link" href="index.html">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 7h16M4 12h11M4 17h14"/>
+        </svg>
+      </span>
+      校园论坛
+    </a>
+
+    <div class="top-actions">
+      <a class="ds-btn ds-btn--ghost ds-btn--sm" href="index.html">广场首页</a>
+      <a class="ds-btn ds-btn--ghost ds-btn--sm hide-xs" href="admin.html">管理后台</a>
+      <button class="ds-icon-btn theme-btn" type="button" aria-label="切换到深色模式" aria-pressed="false">
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 14.4A8.2 8.2 0 0 1 9.6 4a8.4 8.4 0 1 0 10.4 10.4z"/>
+        </svg>
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/>
+        </svg>
+      </button>
+      <span data-auth-slot>
+        <button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-auth-open="login">登录</button>
+      </span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <h1>墨色样张 · ColorBrush 1—7</h1>
+      <p class="hero-sub">全站墨色与表面均锁定在暖石色相 hsl(40)：亮色 1→7 渐浅、暗色 1→7 渐暗；对比度差近 1 拉开、近 7 收紧，点按任意色阶或色卡可复制 CSS 变量。</p>
+    </div>
+    <span class="copy-toast" id="copyToast" role="status" aria-live="polite">已复制变量</span>
+  </div>
+
+  <div class="grid">
+
+    <!-- 墨阶样张 -->
+    <section class="col-12 card" aria-label="墨色梯度 1 到 7">
+
+      <div class="row" data-copy="var(--ds-ink-1)" tabindex="0" role="button" aria-label="复制 Ink 1 变量">
+        <div class="lvl"><b>01</b><span>Ink 1</span></div>
+        <div class="sample">
+          <span class="aa" style="color:var(--ds-ink-1)">校园论坛主标题</span>
+          <span class="body" style="color:var(--ds-ink-1)">列表主标题、当前选中态、需要第一眼锁定的核心数字。</span>
+          <span class="role">主标题 / 核心数据 · <code>--ds-ink-1</code></span>
+        </div>
+        <div class="meta"><b>#1C1A17 · #F6F5F4</b><span>hsl(40, 9%, 10%) <em>/ 8%, 96%</em></span><span>对比 16.38 <em>/ 18.18</em></span></div>
+      </div>
+
+      <div class="row" data-copy="var(--ds-ink-2)" tabindex="0" role="button" aria-label="复制 Ink 2 变量">
+        <div class="lvl"><b>02</b><span>Ink 2</span></div>
+        <div class="sample">
+          <span class="aa" style="color:var(--ds-ink-2)">帖子正文首段</span>
+          <span class="body" style="color:var(--ds-ink-2)">重要正文与表单标签用它，与标题仅一档之差，层次清楚而不抢戏。</span>
+          <span class="role">重要正文 / 字段标签 · <code>--ds-ink-2</code></span>
+        </div>
+        <div class="meta"><b>#3F3C36 · #D4D2CE</b><span>hsl(40, 8%, 23%) <em>/ 7%, 82%</em></span><span>对比 10.37 <em>/ 13.11</em></span></div>
+      </div>
+
+      <div class="row" data-copy="var(--ds-ink-3)" tabindex="0" role="button" aria-label="复制 Ink 3 变量">
+        <div class="lvl"><b>03</b><span>Ink 3</span></div>
+        <div class="sample">
+          <span class="aa" style="color:var(--ds-ink-3)">辅助正文与图标</span>
+          <span class="body" style="color:var(--ds-ink-3)">副标题、导航图标、卡片说明文字，全站可读正文的对比度红线下限。</span>
+          <span class="role">辅助正文 / 图标（可读下限） · <code>--ds-ink-3</code></span>
+        </div>
+        <div class="meta"><b>#666157 · #B3AFA8</b><span>hsl(40, 8%, 37%) <em>/ 7%, 68%</em></span><span>对比 5.81 <em>/ 9.06</em></span></div>
+      </div>
+
+      <div class="row" data-copy="var(--ds-ink-4)" tabindex="0" role="button" aria-label="复制 Ink 4 变量">
+        <div class="lvl"><b>04</b><span>Ink 4</span></div>
+        <div class="sample">
+          <span class="aa" style="color:var(--ds-ink-4)">占位提示与次要信息</span>
+          <span class="body" style="color:var(--ds-ink-4)">输入框 placeholder、附加元信息，开始主动向背景退让。</span>
+          <span class="role">占位提示 / 次要元信息 · <code>--ds-ink-4</code></span>
+        </div>
+        <div class="meta"><b>#8B8579 · #938F85</b><span>hsl(40, 7%, 51%) <em>/ 6%, 55%</em></span><span>对比 3.46 <em>/ 6.14</em></span></div>
+      </div>
+
+      <div class="row" data-copy="var(--ds-ink-5)" tabindex="0" role="button" aria-label="复制 Ink 5 变量">
+        <div class="lvl"><b>05</b><span>Ink 5</span></div>
+        <div class="sample">
+          <span class="aa" style="color:var(--ds-ink-5)">弱提示与装饰图标</span>
+          <span class="body" style="color:var(--ds-ink-5)">媒体框线框图标、非必读装饰标注，看得到但不打断阅读流。</span>
+          <span class="role">弱装饰 / 辅助线 · <code>--ds-ink-5</code></span>
+        </div>
+        <div class="meta"><b>#A9A59E · #76726B</b><span>hsl(40, 6%, 64%) <em>/ 5%, 44%</em></span><span>对比 2.31 <em>/ 4.14</em></span></div>
+      </div>
+
+      <div class="row" data-copy="var(--ds-ink-6)" tabindex="0" role="button" aria-label="复制 Ink 6 变量">
+        <div class="lvl"><b>06</b><span>Ink 6</span></div>
+        <div class="sample">
+          <span class="aa ds-num" style="color:var(--ds-ink-6)">2026-11-25 22:45</span>
+          <span class="body" style="color:var(--ds-ink-6)">次要时间戳、构建版本号，需要核查时可辨认。</span>
+          <span class="role">环境版本号 · <code>--ds-ink-6</code></span>
+        </div>
+        <div class="meta"><b>#C2C0BC · #5A5853</b><span>hsl(40, 5%, 75%) <em>/ 4%, 34%</em></span><span>对比 1.71 <em>/ 2.79</em></span></div>
+      </div>
+
+      <div class="row" data-copy="var(--ds-ink-7)" tabindex="0" role="button" aria-label="复制 Ink 7 变量">
+        <div class="lvl"><b>07</b><span>Ink 7</span></div>
+        <div class="sample">
+          <span class="aa" style="color:var(--ds-ink-7)">© 2026 校园论坛</span>
+          <span class="body" style="color:var(--ds-ink-7)">页脚版权、装饰性印记，最弱一档存在感。</span>
+          <span class="role">版权印记 · <code>--ds-ink-7</code></span>
+        </div>
+        <div class="meta"><b>#DAD9D7 · #42413D</b><span>hsl(40, 4%, 85%) <em>/ 4%, 25%</em></span><span>对比 1.33 <em>/ 1.94</em></span></div>
+      </div>
+
+    </section>
+
+    <!-- 对比度阶梯 -->
+    <section class="col-7 card" aria-label="对比度阶梯">
+      <div class="chart">
+        <div>
+          <h2 class="sec-title">对比度非线性阶梯</h2>
+          <p class="sec-sub">亮色实测值（Δ 为相邻档差值，分层集中在靠近 Ink 1 的阅读区）</p>
+        </div>
+
+        <div class="bar-row"><span class="bar-label">Ink 1</span><div class="track"><div class="fill" style="width:90%;background:var(--ds-ink-1)"></div></div><span class="bar-val">16.38 <em>· 暗 18.18</em></span></div>
+        <div class="bar-row"><span class="bar-label">Ink 2</span><div class="track"><div class="fill" style="width:57%;background:var(--ds-ink-2)"></div></div><span class="bar-val">10.37 <em>Δ6.01</em></span></div>
+        <div class="bar-row"><span class="bar-label">Ink 3</span><div class="track"><div class="fill" style="width:31.9%;background:var(--ds-ink-3)"></div></div><span class="bar-val">5.81 <em>Δ4.56</em></span></div>
+        <div class="bar-row"><span class="bar-label">Ink 4</span><div class="track"><div class="fill" style="width:19%;background:var(--ds-ink-4)"></div></div><span class="bar-val">3.46 <em>Δ2.35</em></span></div>
+        <div class="bar-row"><span class="bar-label">Ink 5</span><div class="track"><div class="fill" style="width:12.7%;background:var(--ds-ink-5)"></div></div><span class="bar-val">2.31 <em>Δ1.15</em></span></div>
+        <div class="bar-row"><span class="bar-label">Ink 6</span><div class="track"><div class="fill" style="width:9.4%;background:var(--ds-ink-6)"></div></div><span class="bar-val">1.71 <em>Δ0.60</em></span></div>
+        <div class="bar-row"><span class="bar-label">Ink 7</span><div class="track"><div class="fill" style="width:7.3%;background:var(--ds-ink-7)"></div></div><span class="bar-val">1.33 <em>Δ0.38</em></span></div>
+      </div>
+    </section>
+
+    <!-- 品牌色芯片 -->
+    <section class="col-5 card" aria-label="品牌色与表面色">
+      <div class="chips-box">
+        <div>
+          <h2 class="sec-title">天青蓝品牌色 Token</h2>
+          <p class="sec-sub">全站主交互使用高对比天青蓝（白字 ≥ 4.55:1），色值实时从 ds.css 读取</p>
+        </div>
+        <div class="chips">
+          <button class="chip" type="button" data-var="--ds-color-brand" data-copy="var(--ds-color-brand)">
+            <i class="dot" style="background:var(--ds-color-brand)"></i>
+            <span class="chip-info"><b>brand</b><span class="chip-hex">#0E7FC0</span></span>
+          </button>
+          <button class="chip" type="button" data-var="--ds-color-brand-hover" data-copy="var(--ds-color-brand-hover)">
+            <i class="dot" style="background:var(--ds-color-brand-hover)"></i>
+            <span class="chip-info"><b>hover</b><span class="chip-hex">#0A6AA3</span></span>
+          </button>
+          <button class="chip" type="button" data-var="--ds-color-brand-strong" data-copy="var(--ds-color-brand-strong)">
+            <i class="dot" style="background:var(--ds-color-brand-strong)"></i>
+            <span class="chip-info"><b>strong</b><span class="chip-hex">#035CAC</span></span>
+          </button>
+          <button class="chip" type="button" data-var="--ds-color-brand-text" data-copy="var(--ds-color-brand-text)">
+            <i class="dot" style="background:var(--ds-color-brand-text)"></i>
+            <span class="chip-info"><b>text / focus</b><span class="chip-hex">#006CA6</span></span>
+          </button>
+          <button class="chip" type="button" data-var="--ds-color-on-brand" data-copy="var(--ds-color-on-brand)">
+            <i class="dot" style="background:var(--ds-color-on-brand)"></i>
+            <span class="chip-info"><b>on-brand</b><span class="chip-hex">#FFFFFF</span></span>
+          </button>
+          <button class="chip" type="button" data-var="--ds-color-brand-soft" data-copy="var(--ds-color-brand-soft)">
+            <i class="dot" style="background:var(--ds-color-brand-soft)"></i>
+            <span class="chip-info"><b>soft</b><span class="chip-hex">#EBF7FD</span></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 语义映射与硬规则 -->
+    <section class="col-12 card" aria-label="语义映射与规则">
+      <div class="rules">
+        <h2>五条色彩与界面纪律</h2>
+        <ol>
+          <li><b>方向一致</b>：亮色 1→7 明度递增、对比递减；暗色 1→7 明度递减、对比递减，始终朝画布底色退让。</li>
+          <li><b>层差非线性</b>：近 1 拉开（Δ6.0 / Δ4.6），近 7 收紧（Δ0.6 / Δ0.4），主次分明而不琐碎。</li>
+          <li><b>色相统一</b>：墨色与亮/暗卡片表面、边框全部锁在 hsl(40) 暖石色相，杜绝暗色表面泛冷蓝。</li>
+          <li><b>扁平架构</b>：全站内容卡片与列表靠 1px 暖色边框、表面明度阶差与同心圆角（20/16/12/8px）分层，仅弹窗与悬浮按钮保留克制浮层阴影。</li>
+          <li><b>可读性红线</b>：可读正文不低于 Ink 3（亮 5.81:1 / 暗 9.06:1），焦点框对比度 ≥ 5.93:1。</li>
+        </ol>
+      </div>
+
+      <div class="map">
+        <table>
+          <thead><tr><th>语义变量</th><th>映射阶梯</th><th>界面职责</th></tr></thead>
+          <tbody>
+            <tr><td><code>--ds-color-text</code></td><td>Ink 1</td><td>页面大标题、卡片标题、核心指标数值</td></tr>
+            <tr><td><code>--ds-color-text-2</code></td><td>Ink 2</td><td>正文段落、表单标签、次级按钮文字</td></tr>
+            <tr><td><code>--ds-color-text-3</code></td><td>Ink 3</td><td>副标题、导航图标、表头与辅助说明</td></tr>
+            <tr><td><code>--ds-color-brand-text</code></td><td>#8A5A00 / #FDE047</td><td>文字链接、焦点描边（唯一非墨色前景）</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <p class="col-12 foot ds-num">亮色数值在前、暗色数值在后；对比度按各主题画布底色（#F9F8F8 / #0A0A0A）实测计算。</p>
+  </div>
+</main>
+
+<script src="components/auth-modal.js"></script>
+<script>
+  (function () {
+    function syncChips() {
+      var cs = getComputedStyle(document.documentElement);
+      var chips = document.querySelectorAll('.chip[data-var]');
+      for (var i = 0; i < chips.length; i++) {
+        var val = cs.getPropertyValue(chips[i].getAttribute('data-var')).trim().toUpperCase();
+        var hex = chips[i].querySelector('.chip-hex');
+        if (hex && val) hex.textContent = val;
+      }
+    }
+    syncChips();
+    if (window.Prefs) window.Prefs.subscribe(syncChips);
+
+    /* 点击复制 Token */
+    var toast = document.getElementById('copyToast');
+    var timer = null;
+    function showCopyMsg(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(timer);
+      timer = setTimeout(function () { toast.classList.remove('show'); }, 1400);
+    }
+    function copyToken(text) {
+      if (!text) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          function () { showCopyMsg('已复制 ' + text); },
+          function () { showCopyMsg('复制失败，请手动复制：' + text); }
+        );
+      } else {
+        showCopyMsg('当前环境不支持剪贴板 API：' + text);
+      }
+    }
+
+    document.addEventListener('click', function (e) {
+      var el = e.target.closest('[data-copy]');
+      if (el) copyToken(el.getAttribute('data-copy'));
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        var el = e.target.closest('.row[data-copy]');
+        if (el) { e.preventDefault(); copyToken(el.getAttribute('data-copy')); }
+      }
+    });
+  })();
+</script>
+</body>
+</html>

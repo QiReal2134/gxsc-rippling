@@ -1,0 +1,91 @@
+/* ==========================================================================
+   Crypto · Web Crypto 标准工具（Node 24 与 Cloudflare Worker 100% 通用）
+   ========================================================================== */
+
+const enc = new TextEncoder();
+
+function toHex(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i].toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+function fromHex(hex) {
+  const clean = String(hex || '');
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+export function randomId(prefix = '') {
+  const uuid = crypto.randomUUID().replace(/-/g, '');
+  return prefix ? `${prefix}_${uuid.slice(0, 20)}` : uuid;
+}
+
+export function randomToken() {
+  const buf = new Uint8Array(32);
+  crypto.getRandomValues(buf);
+  return toHex(buf);
+}
+
+export async function sha256Hex(input) {
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(String(input || '')));
+  return toHex(digest);
+}
+
+export async function hashPassword(password) {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const keyMat = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    keyMat,
+    256
+  );
+  return `pbkdf2$100000$${toHex(salt)}$${toHex(bits)}`;
+}
+
+export async function verifyPassword(password, stored) {
+  if (!stored || typeof stored !== 'string') return false;
+  const parts = stored.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  const iterations = parseInt(parts[1], 10);
+  if (!Number.isInteger(iterations) || iterations < 1000 || iterations > 1_000_000) return false;
+  if (!parts[2] || parts[2].length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(parts[2])) return false;
+  if (!parts[3] || !/^[0-9a-fA-F]+$/.test(parts[3])) return false;
+  try {
+    const salt = fromHex(parts[2]);
+    const expected = parts[3].toLowerCase();
+    const keyMat = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+      keyMat,
+      256
+    );
+    const actual = toHex(bits);
+    if (actual.length !== expected.length) return false;
+    let diff = 0;
+    for (let i = 0; i < actual.length; i++) {
+      diff |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
+    }
+    return diff === 0;
+  } catch {
+    return false;
+  }
+}
+
+/* 稳定哈希 random(id) ∈ [0, 1)，用于推荐流游标分页不漂移（docs/recommend.md） */
+export function stableHashUnit(id) {
+  const s = String(id || '');
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 10000) / 10000;
+}

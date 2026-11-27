@@ -1,0 +1,17 @@
+{
+  "name": "gxsc-rippling",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "校园论坛 Rippling 全栈实现（Node 24 SQLite 本地服务 + Cloudflare Worker / D1 兼容架构）",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node scripts/verify-fullstack.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

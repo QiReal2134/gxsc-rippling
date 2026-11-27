@@ -1,0 +1,57 @@
+/* ==========================================================================
+   Avatar · 单一实现（所有页面共用这一个文件）
+   规则：
+     有 nameColor  → 字色 = 名字颜色，底色 = 该色 14%
+     匿名内容      → 中性灰，不透露主色信息
+     都没有        → 主色 12%（兜底）
+   尺寸只用 class（xs/sm/md/lg/xl），不要传自定义尺寸。
+   ========================================================================== */
+
+.av{
+  --av-size: 32px;
+  --av-color: var(--ds-color-brand-strong);
+
+  width: var(--av-size);
+  height: var(--av-size);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: calc(var(--av-size) * .42);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .01em;
+  user-select: none;
+  overflow: hidden;
+
+  /* 兜底：主色 12% */
+  color: var(--ds-color-brand-strong);
+  background: rgba(14, 127, 192, .12);
+  background: color-mix(in srgb, var(--ds-color-brand) 12%, transparent);
+}
+
+/* 有名字颜色：14% 底 + 同色字 */
+.av[data-tone]{
+  color: var(--av-color);
+  background: var(--ds-color-surface-soft);
+  background: color-mix(in srgb, var(--av-color) 14%, transparent);
+}
+
+/* 匿名：中性灰 */
+.av--anon{
+  color: var(--ds-color-text-3);
+  background: var(--ds-color-surface-sink);
+}
+
+/* 无资料（占位、骨架）：纯中性块，不暗示任何身份 */
+.av--ghost{
+  background: var(--ds-color-border);
+  color: transparent;
+}
+
+.av--xs{ --av-size: 20px; }
+.av--sm{ --av-size: 26px; }
+.av--md{ --av-size: 32px; }
+.av--lg{ --av-size: 40px; }
+.av--xl{ --av-size: 48px; }
