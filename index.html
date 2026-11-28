@@ -834,15 +834,6 @@
               <li>表白墙支持匿名，请勿泄露他人隐私。</li>
             </ul>
           </div>
-
-          <div class="side-box">
-            <div class="side-title">
-              <span>系统更新</span>
-              <span class="ds-badge ds-num" id="sideVerBadge">v1.1.0</span>
-            </div>
-            <p class="side-desc" id="sideChangelogSummary" style="margin-bottom:10px">点击查看 GitHub 最新更新日志。</p>
-            <button class="ds-btn ds-btn--outline ds-btn--sm ds-btn--block" type="button" id="openChangelogBtn">查看更新日志</button>
-          </div>
         </aside>
       </div>
     </main>
@@ -925,28 +916,6 @@
         </div>
       </div>
     </form>
-  </dialog>
-
-  <!-- ===== 更新日志弹窗 ===== -->
-  <dialog class="sheet-dialog" id="changelogDialog" aria-labelledby="changelogDialogTitle">
-    <div class="sheet-card">
-      <div class="sheet-head">
-        <h2 class="sheet-title" id="changelogDialogTitle">GitHub 最新更新日志</h2>
-        <button class="ds-icon-btn" type="button" id="closeChangelogBtn" aria-label="关闭更新日志">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
-        </button>
-      </div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:var(--ds-text-xs);color:var(--ds-color-text-3)">
-        <span id="clModalMeta">正在读取…</span>
-        <div style="display:flex;gap:8px;align-items:center">
-          <a id="clModalRepoLink" href="https://github.com/QiReal2134/gxsc-rippling/releases" target="_blank" rel="noopener noreferrer" style="color:var(--ds-color-brand);text-decoration:none">前往 GitHub</a>
-          <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" id="clModalRefreshBtn">刷新</button>
-        </div>
-      </div>
-      <div id="clModalBody" class="ds-md" style="padding:12px 14px;border-radius:var(--ds-radius-md);background:var(--ds-color-surface-soft);border:1px solid var(--ds-color-border);max-height:52vh;overflow:auto;font-size:var(--ds-text-sm);line-height:1.65">
-        正在从 GitHub 获取最新更新日志…
-      </div>
-    </div>
   </dialog>
 
   <!-- ===== 悬浮发帖按钮 ===== -->
@@ -2060,76 +2029,6 @@
           if (curUid && curUid !== lastAuthUserId) wallBlocked = false;
           lastAuthUserId = curUid;
           if (st.ready) refreshActiveView();
-        });
-      }
-
-      /* GitHub 更新日志弹窗 */
-      var clDialog = document.getElementById('changelogDialog');
-      var openClBtn = document.getElementById('openChangelogBtn');
-      var closeClBtn = document.getElementById('closeChangelogBtn');
-      var clModalRefreshBtn = document.getElementById('clModalRefreshBtn');
-      var clModalBody = document.getElementById('clModalBody');
-      var clModalMeta = document.getElementById('clModalMeta');
-      var clModalRepoLink = document.getElementById('clModalRepoLink');
-      var sideVerBadge = document.getElementById('sideVerBadge');
-      var sideClSummary = document.getElementById('sideChangelogSummary');
-      var clFetchedOnce = false;
-
-      async function fetchAndRenderChangelog(forceRefresh) {
-        if (!window.Api || !clModalBody) return;
-        if (clModalRefreshBtn) clModalRefreshBtn.disabled = true;
-        if (clModalMeta) clModalMeta.textContent = '正在从 GitHub 同步…';
-        try {
-          var res = await window.Api.get('/api/changelog' + (forceRefresh ? '?refresh=1' : ''));
-          var d = res && res.data ? res.data : {};
-          clFetchedOnce = true;
-          if (sideVerBadge && d.currentVersion) sideVerBadge.textContent = 'v' + d.currentVersion;
-          if (sideClSummary && d.ok) {
-            sideClSummary.textContent = d.hasUpdate
-              ? ('发现新版本 ' + (d.tagName || ('v' + d.latestVersion)))
-              : ('最新：' + (d.title || d.tagName || '已同步'));
-          }
-          if (clModalRepoLink && d.htmlUrl) clModalRepoLink.href = d.htmlUrl;
-          if (clModalMeta) {
-            var timeStr = d.publishedAt ? new Date(d.publishedAt).toLocaleDateString('zh-CN') : '';
-            clModalMeta.textContent = (d.title || '更新日志') + (timeStr ? (' · ' + timeStr) : '');
-          }
-          if (!d.ok) {
-            clModalBody.textContent = d.error || '暂时无法连接 GitHub，请稍后重试。';
-          } else if (window.Markdown && typeof window.Markdown.render === 'function') {
-            clModalBody.innerHTML = window.Markdown.render(d.body || '');
-          } else {
-            clModalBody.textContent = d.body || '';
-          }
-        } catch (err) {
-          if (clModalMeta) clModalMeta.textContent = '读取失败';
-          clModalBody.textContent = (err && err.message) || '需要登录后查看或网络异常';
-        } finally {
-          if (clModalRefreshBtn) clModalRefreshBtn.disabled = false;
-        }
-      }
-
-      if (openClBtn && clDialog) {
-        openClBtn.addEventListener('click', function () {
-          if (typeof clDialog.showModal === 'function') clDialog.showModal();
-          else clDialog.setAttribute('open', '');
-          if (!clFetchedOnce) fetchAndRenderChangelog(false);
-        });
-      }
-      if (closeClBtn && clDialog) {
-        closeClBtn.addEventListener('click', function () {
-          if (typeof clDialog.close === 'function') clDialog.close();
-          else clDialog.removeAttribute('open');
-        });
-      }
-      if (clDialog) {
-        clDialog.addEventListener('click', function (e) {
-          if (e.target === clDialog && typeof clDialog.close === 'function') clDialog.close();
-        });
-      }
-      if (clModalRefreshBtn) {
-        clModalRefreshBtn.addEventListener('click', function () {
-          fetchAndRenderChangelog(true);
         });
       }
     })();

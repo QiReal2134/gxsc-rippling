@@ -27,10 +27,3 @@
 ```
 
 常用 `type`：`feat`、`fix`、`docs`、`refactor`、`test`、`perf`、`chore`。
-
-## 3. 版本与更新日志联动
-
-- 本项目内置了 GitHub 更新日志自动读取接口 `GET /api/changelog`（实现于 `src/shared/changelog.js` 与 `src/routes/system.js`）。
-- 发布新版本时：
-  1. 同步更新 `package.json` 的 `version` 与 `src/shared/changelog.js` 的 `APP_VERSION`。
-  2. 在 GitHub 创建对应 Tag（如 `v1.2.0`）的 Release，并使用标准 Markdown 编写更新内容，系统后台与前台将自动同步展示。
