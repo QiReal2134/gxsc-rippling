@@ -9,6 +9,7 @@
     "start": "node --env-file-if-exists=.env server.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "check": "node scripts/check.mjs",
+    "lint": "node scripts/check.mjs",
     "test:unit": "node --test test/unit/*.test.mjs",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"server.mjs\" --test-coverage-include=\"src/**/*.js\" --test-coverage-include=\"js/**/*.js\" test/unit/*.test.mjs",
     "test": "node scripts/verify-fullstack.mjs",
