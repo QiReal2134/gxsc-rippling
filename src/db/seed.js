@@ -27,7 +27,14 @@ export async function ensureDefaultBlocks(db, createdAt = new Date().toISOString
 
 const seedingPromises = new WeakMap();
 
-export async function ensureSeeded(db) {
+export async function ensureSeeded(db, envOrOptions = null) {
+  const isOptionsObj = envOrOptions && typeof envOrOptions === 'object' && ('force' in envOrOptions || 'env' in envOrOptions);
+  const force = isOptionsObj ? Boolean(envOrOptions.force) : false;
+  const env = isOptionsObj ? (envOrOptions.env ?? null) : envOrOptions;
+  const nodeEnv = env?.NODE_ENV ?? (typeof process !== 'undefined' ? process.env?.NODE_ENV : undefined);
+  if (!force && nodeEnv === 'production') {
+    return false;
+  }
   if (seedingPromises.has(db)) return seedingPromises.get(db);
   const task = runSeed(db).finally(() => seedingPromises.delete(db));
   seedingPromises.set(db, task);
@@ -141,7 +148,26 @@ async function runSeed(db) {
     );
   }
 
-  /* 5. 审计日志 */
+  /* 5. 默认违禁词库 */
+  const defaultForbiddenWords = [
+    ['fw_1', '代考', 'general', 'block'],
+    ['fw_2', '代写论文', 'general', 'block'],
+    ['fw_3', '刷单', 'spam', 'review'],
+    ['fw_4', '博彩', 'sensitive', 'block'],
+    ['fw_5', '违禁测试词', 'general', 'review']
+  ];
+  for (const fw of defaultForbiddenWords) {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO forbidden_word (id, word, category, action, is_enabled, created_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 1, ?, ?, ?)`
+        )
+        .bind(fw[0], fw[1], fw[2], fw[3], adminId, iso(-180), iso(-180))
+    );
+  }
+
+  /* 6. 审计日志 */
   const logs = [
     ['log_seed_1', adminId, '站长', 'pin_post', 'post', 'p_event_pinned', '置顶重大事件《期末周北馆、南馆延时到 23:30，顺便提醒别拿空水瓶占座》', iso(-175)],
     ['log_seed_2', stu1Id, '三食堂干饭王', 'submit_event_pending', 'post', 'p_event_pending', '提交重大事件《周六南区操场校园跑接力赛，我们队还差一个跑最后一棒的》，等待审核', iso(-10)]
@@ -157,7 +183,7 @@ async function runSeed(db) {
     );
   }
 
-  /* 6. 最后原子写入初始化标记，避免中途失败导致站点永久停在半初始化态 */
+  /* 7. 最后原子写入初始化标记，避免中途失败导致站点永久停在半初始化态 */
   const initConfig = {
     ...DEFAULT_SITE_CONFIG,
     siteIntro: '',
@@ -165,7 +191,15 @@ async function runSeed(db) {
   };
   stmts.push(
     db
-      .prepare('INSERT OR IGNORE INTO site_config (key, value, initialized, updated_at) VALUES (?, ?, 1, ?)')
+      .prepare(
+        `INSERT INTO site_config (key, value, initialized, updated_at)
+         VALUES (?, ?, 1, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value = excluded.value,
+           initialized = 1,
+           updated_at = excluded.updated_at
+         WHERE site_config.initialized = 0`
+      )
       .bind('site_config', JSON.stringify(initConfig), iso(-120))
   );
 

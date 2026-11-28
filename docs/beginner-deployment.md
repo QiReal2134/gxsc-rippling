@@ -46,6 +46,9 @@ npx wrangler d1 migrations apply rippling --remote --config wrangler.worker.json
 - `001_initial_schema.sql`：核心业务表结构
 - `002_indexes.sql`：核心查询索引
 - `003_audit_indexes.sql`：后台统计、板块信息流与评论复合索引
+- `004_forbidden_words.sql`：违禁词库表结构与索引
+- `005_chatroom.sql`：公共聊天室消息表与索引
+- `006_ip_access_log.sql`：IP 访问日志表与索引
 
 ## 5. 配置环境变量并部署 Worker
 
@@ -73,3 +76,23 @@ curl -X POST https://你的域名/api/setup/initialize \
 ```
 
 初始化完成后，打开 `https://你的域名/admin` 使用站长账号登录管理后台。
+
+## 7. Linux 服务器一键部署与升级（Node.js + systemd）
+
+如果你希望部署到自己的 Linux VPS（Debian / Ubuntu / CentOS / Rocky），可使用 [deploy-linux.sh](../scripts/deploy-linux.sh)：
+
+```bash
+# 1. 首次安装（自动安装 Node 24、配置 systemd 与 Nginx/Caddy，并可选交互式初始化站长）
+sudo bash scripts/deploy-linux.sh setup --domain 你的域名
+
+# 2. 非交互式一键安装并自动初始化站长
+sudo bash scripts/deploy-linux.sh setup --domain 你的域名 --admin-id 20260001 --admin-password "请替换为强密码" -y
+
+# 3. 安全升级到最新 Release（自动停服备份 SQLite、同步代码、执行迁移、健康检查，失败自动回滚）
+sudo bash /opt/gxsc-rippling/scripts/deploy-linux.sh update
+
+# 4. 指定版本升级 / 查看状态 / 手动回滚
+sudo bash /opt/gxsc-rippling/scripts/deploy-linux.sh update --version v1.0.2
+sudo bash /opt/gxsc-rippling/scripts/deploy-linux.sh status
+sudo bash /opt/gxsc-rippling/scripts/deploy-linux.sh rollback
+```

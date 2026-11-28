@@ -64,31 +64,95 @@ export function normalizeTypeBonus(raw) {
 function sanitizeRegexPattern(raw, fallback) {
   const s = String(raw || '').trim();
   if (!s || s.length > 120) return fallback;
-  /* 拒绝嵌套分组、带量词分组、连续量词、反向引用与环视，防范 ReDoS */
+  /* 拒绝嵌套分组、带量词分组、连续量词、连续通配量词、反向引用与环视，防范 ReDoS */
   let depth = 0;
+  let inCharClass = false;
+  let prevWasQuantifier = false;
+  let prevWasQuantifiedWildcard = false;
+  let lastAtomWasWildcard = false;
+
+  const resetAtomFlags = () => {
+    prevWasQuantifier = false;
+    prevWasQuantifiedWildcard = false;
+    lastAtomWasWildcard = false;
+  };
+
   for (let i = 0; i < s.length; i += 1) {
     const ch = s[i];
     if (ch === '\\') {
+      if (i + 1 >= s.length) return fallback;
+      const next = s[i + 1];
+      if (!inCharClass && next >= '1' && next <= '9') return fallback;
       i += 1;
+      if (!inCharClass) resetAtomFlags();
       continue;
     }
+
+    if (inCharClass) {
+      if (ch === ']') {
+        inCharClass = false;
+        resetAtomFlags();
+      }
+      continue;
+    }
+
+    if (ch === '[') {
+      inCharClass = true;
+      resetAtomFlags();
+      continue;
+    }
+
     if (ch === '(') {
+      if (s[i + 1] === '?' && (s[i + 2] === '=' || s[i + 2] === '!' || s[i + 2] === '<')) {
+        return fallback;
+      }
       depth += 1;
       if (depth > 1) return fallback;
-    } else if (ch === ')') {
+      resetAtomFlags();
+      continue;
+    }
+
+    if (ch === ')') {
       depth -= 1;
       if (depth < 0) return fallback;
+      const next = s[i + 1];
+      if (next === '*' || next === '+' || next === '?' || (next === '{' && /^\{\d+(?:,\d*)?\}/.test(s.slice(i + 1)))) {
+        return fallback;
+      }
+      resetAtomFlags();
+      continue;
+    }
+
+    let isQuantifier = false;
+    if (ch === '*' || ch === '+' || ch === '?') {
+      isQuantifier = true;
+    } else if (ch === '{') {
+      const m = /^\{\d+(?:,\d*)?\}/.exec(s.slice(i));
+      if (m) {
+        isQuantifier = true;
+        i += m[0].length - 1;
+      }
+    }
+
+    if (isQuantifier) {
+      if (prevWasQuantifier) return fallback;
+      if (lastAtomWasWildcard && prevWasQuantifiedWildcard) return fallback;
+      prevWasQuantifier = true;
+      prevWasQuantifiedWildcard = lastAtomWasWildcard;
+      lastAtomWasWildcard = false;
+      continue;
+    }
+
+    prevWasQuantifier = false;
+    if (ch === '.') {
+      lastAtomWasWildcard = true;
+    } else {
+      lastAtomWasWildcard = false;
+      prevWasQuantifiedWildcard = false;
     }
   }
-  if (depth !== 0) return fallback;
-  if (
-    /\([^)]*\)\s*([+*?]|\{)/.test(s) ||
-    /([+*?]|\{\d+,?\d*\})\s*([+*?]|\{)/.test(s) ||
-    /\\[1-9]/.test(s) ||
-    /\(\?[=!<]/.test(s)
-  ) {
-    return fallback;
-  }
+
+  if (depth !== 0 || inCharClass) return fallback;
   try {
     new RegExp(s);
     return s;
@@ -130,12 +194,15 @@ export async function getSiteConfigRow(db) {
     return {
       initialized: false,
       updatedAt: '0',
-      config: normalizeConfig({ ...DEFAULT_SITE_CONFIG, loginWall: 'none' })
+      config: normalizeConfig(DEFAULT_SITE_CONFIG)
     };
   }
 
   let parsed = {};
-  try { parsed = JSON.parse(row.value); } catch {}
+  try {
+    const raw = JSON.parse(row.value);
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) parsed = raw;
+  } catch {}
   return {
     initialized: row.initialized === 1,
     updatedAt: row.updated_at || '0',

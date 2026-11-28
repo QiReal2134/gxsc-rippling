@@ -14,14 +14,23 @@
   let backdropDown = false;
   let submitSeq = 0;
 
-  const isLocalDev = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+  const isLocalHost = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+  function isDemoEnabled() {
+    if (!isLocalHost) return false;
+    if (window.Api && window.Api.state && window.Api.state.ready) {
+      return window.Api.demoMode === true;
+    }
+    return window.Api ? window.Api.demoMode === true : false;
+  }
 
   const COPY = {
     login: {
       title: '登录',
       submit: '登录',
       busy: '登录中…',
-      note: isLocalDev ? '演示账号：20240001 / admin123456（点击填入）' : ''
+      get note() {
+        return isDemoEnabled() ? '演示账号：20240001 / admin123456（点击填入）' : '';
+      }
     },
     register: {
       title: '注册',
@@ -46,7 +55,7 @@
     dialog.setAttribute('aria-labelledby', 'authTitle');
     dialog.setAttribute('tabindex', '-1');
 
-    const noteAttr = isLocalDev ? ' role="button" tabindex="0" style="cursor:pointer"' : ' hidden';
+    const noteAttr = isDemoEnabled() ? ' role="button" tabindex="0" style="cursor:pointer"' : ' hidden';
     dialog.innerHTML = `
       <div class="auth-card">
         <div class="auth-bar">
@@ -214,7 +223,7 @@
     const note = dialog.querySelector('#authNote');
     if (note) {
       const noteText = COPY[currentMode].note || '';
-      const clickable = currentMode === 'login' && isLocalDev;
+      const clickable = currentMode === 'login' && isDemoEnabled();
       note.textContent = noteText;
       note.hidden = !noteText;
       note.removeAttribute('data-state');
@@ -284,7 +293,7 @@
   }
 
   function fillDemoAccount() {
-    if (currentMode !== 'login' || !isLocalDev) return;
+    if (currentMode !== 'login' || !isDemoEnabled()) return;
     dialog.querySelector('#loginAccount').value = '20240001';
     dialog.querySelector('#loginPassword').value = 'admin123456';
     clearErrors();
@@ -318,7 +327,7 @@
         return;
       }
 
-      if (e.target.closest('#authNote') && currentMode === 'login' && isLocalDev) {
+      if (e.target.closest('#authNote') && currentMode === 'login' && isDemoEnabled()) {
         fillDemoAccount();
         return;
       }
@@ -341,8 +350,10 @@
         input.type = show ? 'text' : 'password';
         eye.setAttribute('aria-pressed', show ? 'true' : 'false');
         eye.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
-        eye.querySelector('.eye-on').style.display = show ? 'none' : 'block';
-        eye.querySelector('.eye-off').style.display = show ? 'block' : 'none';
+        const on = eye.querySelector('.eye-on');
+        const off = eye.querySelector('.eye-off');
+        if (on) on.style.display = show ? 'none' : 'block';
+        if (off) off.style.display = show ? 'block' : 'none';
       }
     });
 
@@ -364,7 +375,7 @@
     }
 
     dialog.querySelector('#authNote').addEventListener('keydown', (e) => {
-      if ((e.key === 'Enter' || e.key === ' ') && currentMode === 'login' && isLocalDev) {
+      if ((e.key === 'Enter' || e.key === ' ') && currentMode === 'login' && isDemoEnabled()) {
         e.preventDefault();
         fillDemoAccount();
       }
@@ -376,6 +387,9 @@
       clearErrors();
       if (lastTrigger && typeof lastTrigger.focus === 'function' && document.contains(lastTrigger)) {
         lastTrigger.focus();
+      } else {
+        const fallback = document.querySelector('[data-auth-slot] button, [data-auth-logout]');
+        if (fallback && typeof fallback.focus === 'function') fallback.focus();
       }
       lastTrigger = null;
     });

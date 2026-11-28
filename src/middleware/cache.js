@@ -10,6 +10,12 @@ import { getSiteConfigRow } from '../db/config.js';
 
 const store = new Map();
 const MAX_CACHE_ENTRIES = 500;
+const EDGE_CACHE_ORIGIN = 'https://edge-cache.internal';
+let feedVersion = Date.now();
+
+function getEdgeCache() {
+  return typeof caches !== 'undefined' && caches && caches.default ? caches.default : null;
+}
 
 function pruneCache(now) {
   for (const [k, v] of store) {
@@ -22,11 +28,34 @@ function pruneCache(now) {
   }
 }
 
-export function purgeApiCache() {
+export function purgeApiCache(context = null) {
+  feedVersion = Math.max(feedVersion + 1, Date.now());
   store.clear();
+  const edgeCache = getEdgeCache();
+  if (edgeCache) {
+    const deleteTask = Promise.allSettled([
+      edgeCache.delete(`${EDGE_CACHE_ORIGIN}/api/config`),
+      edgeCache.delete(`${EDGE_CACHE_ORIGIN}/api/setup/status`)
+    ]).catch(() => {});
+    context?.ctx?.waitUntil?.(deleteTask);
+  }
 }
 
-export async function withApiCache(db, request, sessionToken, handler) {
+function buildClientHeaders(rawHeaders, perUser, cacheState) {
+  const headers = new Headers(rawHeaders);
+  headers.set('X-Edge-Cache', cacheState);
+  headers.set(
+    'Cache-Control',
+    perUser ? 'private, max-age=15' : 'public, max-age=30, stale-while-revalidate=60'
+  );
+  headers.set(
+    'CDN-Cache-Control',
+    perUser ? 'private' : 'public, max-age=30, stale-while-revalidate=60'
+  );
+  return headers;
+}
+
+export async function withApiCache(db, request, sessionToken, handler, context = null) {
   if (request.method !== 'GET') return handler();
 
   const url = new URL(request.url);
@@ -36,7 +65,7 @@ export async function withApiCache(db, request, sessionToken, handler) {
   let perUser = false;
   if (path === '/api/config' || path === '/api/setup/status') {
     ttlMs = 60_000;
-  } else if (path === '/api/recommend') {
+  } else if (path === '/api/recommend' || path === '/api/block/list') {
     ttlMs = 30_000;
     perUser = true;
   } else {
@@ -49,15 +78,30 @@ export async function withApiCache(db, request, sessionToken, handler) {
       const { updatedAt } = await getSiteConfigRow(db);
       const bucket = sessionToken ? (await sha256Hex(sessionToken)).slice(0, 16) : 'anon';
       cacheKey += `|u=${bucket}|v=${updatedAt}`;
+      if (path === '/api/recommend') {
+        cacheKey += `|fv=${feedVersion}`;
+      }
     }
 
     const now = Date.now();
     const hit = store.get(cacheKey);
     if (hit && hit.expiresAt > now) {
-      const headers = new Headers(hit.headers);
-      headers.set('X-Edge-Cache', 'HIT');
-      headers.set('Cache-Control', perUser ? 'private, no-cache' : 'public, no-cache');
-      return new Response(hit.body, { status: hit.status, headers });
+      return new Response(hit.body, {
+        status: hit.status,
+        headers: buildClientHeaders(hit.headers, perUser, 'HIT')
+      });
+    }
+
+    const edgeCache = getEdgeCache();
+    const edgeReq = edgeCache ? new Request(`${EDGE_CACHE_ORIGIN}${cacheKey}`) : null;
+    if (edgeCache && edgeReq) {
+      const edgeHit = await edgeCache.match(edgeReq);
+      if (edgeHit) {
+        return new Response(edgeHit.body, {
+          status: edgeHit.status,
+          headers: buildClientHeaders(edgeHit.headers, perUser, 'HIT')
+        });
+      }
     }
 
     const res = await handler();
@@ -79,10 +123,19 @@ export async function withApiCache(db, request, sessionToken, handler) {
       expiresAt: now + ttlMs
     });
 
-    const outHeaders = new Headers(res.headers);
-    outHeaders.set('X-Edge-Cache', 'MISS');
-    outHeaders.set('Cache-Control', perUser ? 'private, no-cache' : 'public, no-cache');
-    return new Response(bodyText, { status: res.status, headers: outHeaders });
+    if (edgeCache && edgeReq) {
+      const edgeHeaders = new Headers(cleanHeaders);
+      edgeHeaders.set('Cache-Control', `public, max-age=${Math.floor(ttlMs / 1000)}`);
+      const putTask = edgeCache
+        .put(edgeReq, new Response(bodyText, { status: res.status, headers: edgeHeaders }))
+        .catch(() => {});
+      context?.ctx?.waitUntil?.(putTask);
+    }
+
+    return new Response(bodyText, {
+      status: res.status,
+      headers: buildClientHeaders(res.headers, perUser, 'MISS')
+    });
   } catch {
     /* docs/performance.md：缓存层任何异常退化为不缓存照常返回，绝不搞坏请求 */
     return handler();

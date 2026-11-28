@@ -36,8 +36,8 @@ function isQueryStatement(stmt, sql) {
 }
 
 class D1PreparedStatement {
-  constructor(sqlite, sql, params = []) {
-    this.sqlite = sqlite;
+  constructor(db, sql, params = []) {
+    this.db = db;
     this.sql = sql;
     this.params = params;
   }
@@ -47,18 +47,21 @@ class D1PreparedStatement {
       if (v === undefined) {
         throw new TypeError(`D1_TYPE_ERROR: Type 'undefined' not supported for bind parameter #${idx + 1}`);
       }
+      if (typeof v === 'number' && !Number.isFinite(v)) {
+        throw new TypeError(`D1_TYPE_ERROR: Non-finite number not supported for bind parameter #${idx + 1}`);
+      }
       if (typeof v === 'boolean') return v ? 1 : 0;
       return v;
     });
-    return new D1PreparedStatement(this.sqlite, this.sql, normalized);
+    return new D1PreparedStatement(this.db, this.sql, normalized);
   }
 
   async first(colName) {
-    const stmt = this.sqlite.prepare(this.sql);
+    const stmt = this.db._prepareStmt(this.sql);
     const row = stmt.get(...this.params) ?? null;
     if (!row) return null;
     if (colName !== undefined) {
-      if (!(colName in row)) {
+      if (!Object.hasOwn(row, colName)) {
         throw new Error(`D1_COLUMN_NOTFOUND: Column '${colName}' not found`);
       }
       return row[colName];
@@ -67,13 +70,13 @@ class D1PreparedStatement {
   }
 
   async all() {
-    const stmt = this.sqlite.prepare(this.sql);
+    const stmt = this.db._prepareStmt(this.sql);
     const results = stmt.all(...this.params);
     return { success: true, results, meta: { changes: 0, last_row_id: 0 } };
   }
 
   async run() {
-    const stmt = this.sqlite.prepare(this.sql);
+    const stmt = this.db._prepareStmt(this.sql);
     const info = stmt.run(...this.params);
     return {
       success: true,
@@ -86,17 +89,32 @@ class D1PreparedStatement {
   }
 }
 
+const MAX_STMT_CACHE = 256;
+
 export class NodeD1Database {
   constructor(dbFilePath) {
     if (dbFilePath !== ':memory:') {
       fs.mkdirSync(path.dirname(dbFilePath), { recursive: true });
     }
     this.sqlite = new DatabaseSync(dbFilePath);
+    this.stmtCache = new Map();
     this.sqlite.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;');
   }
 
+  _prepareStmt(sql) {
+    let stmt = this.stmtCache.get(sql);
+    if (stmt) return stmt;
+    stmt = this.sqlite.prepare(sql);
+    if (this.stmtCache.size >= MAX_STMT_CACHE) {
+      const oldestKey = this.stmtCache.keys().next().value;
+      if (oldestKey !== undefined) this.stmtCache.delete(oldestKey);
+    }
+    this.stmtCache.set(sql, stmt);
+    return stmt;
+  }
+
   prepare(sql) {
-    return new D1PreparedStatement(this.sqlite, sql);
+    return new D1PreparedStatement(this, sql);
   }
 
   async batch(statements) {
@@ -104,7 +122,7 @@ export class NodeD1Database {
     this.sqlite.exec('BEGIN IMMEDIATE');
     try {
       for (const st of statements) {
-        const stmt = this.sqlite.prepare(st.sql);
+        const stmt = this._prepareStmt(st.sql);
         if (isQueryStatement(stmt, st.sql)) {
           const results = stmt.all(...st.params);
           out.push({ success: true, results, meta: { changes: 0, last_row_id: 0 } });
@@ -129,11 +147,13 @@ export class NodeD1Database {
   }
 
   async exec(sql) {
+    this.stmtCache.clear();
     this.sqlite.exec(sql);
     return { count: 1 };
   }
 
   close() {
+    this.stmtCache.clear();
     this.sqlite.close();
   }
 }
@@ -168,6 +188,9 @@ export function applyMigrations(d1, migrationsDir) {
       try { d1.sqlite.exec('ROLLBACK'); } catch {}
       throw e;
     }
+  }
+  if (newlyApplied.length) {
+    d1.stmtCache.clear();
   }
   return newlyApplied;
 }

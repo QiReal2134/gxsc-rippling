@@ -40,12 +40,18 @@ export const MODERATOR_PERMISSIONS =
   PERM.ACCESS_ADMIN;
 
 export function parsePerm(raw) {
-  if (typeof raw === 'bigint') return raw;
+  if (typeof raw === 'bigint') return raw >= 0n ? raw : 0n;
   if (!raw) return 0n;
-  try { return BigInt(String(raw)); } catch { return 0n; }
+  try {
+    const val = BigInt(String(raw));
+    return val >= 0n ? val : 0n;
+  } catch {
+    return 0n;
+  }
 }
 
 export function hasPerm(userPerm, flag) {
+  if (typeof flag !== 'bigint' || flag <= 0n) return false;
   return (parsePerm(userPerm) & flag) === flag;
 }
 

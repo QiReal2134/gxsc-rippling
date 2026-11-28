@@ -7,7 +7,7 @@
    ========================================================================== */
 
 import { getSiteConfigRow } from './config.js';
-import { canUserSeePost, listActivePinned, listPinnedRefs, preloadVisibilityContext, queryByIds, serializePostItem } from './pinned.js';
+import { canUserSeePost, listActivePinned, preloadVisibilityContext, queryByIds, serializePostItem } from './pinned.js';
 import { stableHashUnit } from '../shared/crypto.js';
 
 const FETCH_LIMIT = 300;
@@ -85,8 +85,15 @@ export async function listRecommendations(db, user, opts = {}) {
     LEFT JOIN user u ON u.id = p.author_id
     LEFT JOIN block b ON b.id = p.block_id
     WHERE p.parent_id IS NULL AND p.is_deleted = 0 AND p.is_archived = 0 AND p.status = 'published'
+      AND COALESCE(u.is_banned, 0) = 0
   `;
   const binds = [];
+  if (!user) {
+    sql += " AND p.visibility = 'public' AND COALESCE(b.is_private, 0) = 0";
+  } else {
+    sql += " AND (p.visibility != 'private' OR p.author_id = ?)";
+    binds.push(user.id);
+  }
   if (isBlockFiltered) {
     sql += ' AND b.slug = ?';
     binds.push(blockFilter);
@@ -96,9 +103,8 @@ export async function listRecommendations(db, user, opts = {}) {
   }
 
   const myBlockSet = new Set();
-  const [postRes, pinnedRefs, memberBlocksRes] = await Promise.all([
+  const [postRes, memberBlocksRes] = await Promise.all([
     db.prepare(sql).bind(...binds).all(),
-    isBlockFiltered ? Promise.resolve(new Set()) : listPinnedRefs(db),
     user
       ? db.prepare('SELECT block_id FROM block_member WHERE user_id = ?').bind(user.id).all()
       : Promise.resolve({ results: [] })
@@ -107,16 +113,52 @@ export async function listRecommendations(db, user, opts = {}) {
 
   const postRows = postRes.results || [];
 
-  /* 置顶区仅在无游标第一页且非单版块筛选时返回 */
-  const pinned = (cursorScore === null && !isBlockFiltered)
-    ? await listActivePinned(db, user, myBlockSet)
-    : [];
+  /* 首页第一页拉取完整置顶区；第 2+ 页仅需剔除已置顶帖子 ID，避免重复查询 timeline/vote */
+  let pinned = [];
+  const excludeRefs = new Set();
+  if (!isBlockFiltered) {
+    if (cursorScore === null) {
+      pinned = await listActivePinned(db, user, myBlockSet, { excerptLimit: 600 });
+      for (const p of pinned) excludeRefs.add(`${p.targetType || p.type}:${p.targetId || p.id}`);
+    } else {
+      const nowIso = new Date(currentMs).toISOString();
+      const [pinnedPostsRes, extraPinnedRes] = await Promise.all([
+        db
+          .prepare(
+            `SELECT p.id, p.author_id, p.block_id, p.parent_id, p.is_deleted, p.is_archived,
+                    p.status, p.visibility, b.is_private AS block_is_private
+             FROM post p
+             LEFT JOIN block b ON b.id = p.block_id
+             WHERE p.is_pinned = 1 AND p.parent_id IS NULL AND p.is_deleted = 0 AND p.is_archived = 0
+               AND p.status = 'published' AND p.visibility != 'private'
+             ORDER BY p.created_at DESC
+             LIMIT 100`
+          )
+          .all(),
+        db
+          .prepare(
+            `SELECT target_id FROM pinned_item
+             WHERE target_type = 'post' AND (expires_at IS NULL OR expires_at > ?)
+             ORDER BY created_at DESC
+             LIMIT 100`
+          )
+          .bind(nowIso)
+          .all()
+      ]);
 
-  /* 按实际展示的置顶项对齐剔除集合（防止第 31+ 条置顶帖同时从置顶区和推荐流消失） */
-  const excludeRefs = new Set(pinnedRefs);
-  if (cursorScore === null && !isBlockFiltered) {
-    excludeRefs.clear();
-    for (const p of pinned) excludeRefs.add(`${p.targetType || p.type}:${p.targetId || p.id}`);
+      const pinnedRows = pinnedPostsRes.results || [];
+      const pinnedVisCtx = await preloadVisibilityContext(db, pinnedRows, user, myBlockSet);
+      let visibleCount = 0;
+      for (const r of pinnedRows) {
+        if (!(await canUserSeePost(db, r, user, pinnedVisCtx))) continue;
+        excludeRefs.add(`post:${r.id}`);
+        visibleCount += 1;
+        if (visibleCount >= 30) break;
+      }
+      for (const r of extraPinnedRes.results || []) {
+        excludeRefs.add(`post:${r.target_id}`);
+      }
+    }
   }
 
   /* 2. 按候选帖子与作者 ID 批量查询关注/点赞/收藏（避免扫描用户全历史表） */
@@ -189,10 +231,14 @@ export async function listRecommendations(db, user, opts = {}) {
       typeBonus;
 
     const score = Math.round(rawScore * 1e6) / 1e6;
-    const item = serializePostItem(row, {
-      liked: likedSet.has(row.id),
-      bookmarked: bookmarkedSet.has(row.id)
-    });
+    const item = serializePostItem(
+      row,
+      {
+        liked: likedSet.has(row.id),
+        bookmarked: bookmarkedSet.has(row.id)
+      },
+      { excerptLimit: 600 }
+    );
     item.score = score;
     scored.push(item);
   }

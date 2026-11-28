@@ -383,6 +383,43 @@
           </div>
         </section>
 
+        <!-- 访问 IP 归纳（betterLog） -->
+        <section class="ds-card ds-card--pad0 ds-col-12" data-admin-group="dashboard data users" aria-label="访问 IP 归纳">
+          <div class="ds-card-head card-pad-head">
+            <div>
+              <h2 class="ds-card-title">访问 IP 归纳</h2>
+              <p class="ds-card-sub">重复 IP 自动合并统计访问次数、限流拦截次数（限流阈值：5 次/秒/IP）与最近请求。</p>
+            </div>
+            <div class="toolbar">
+              <span class="ds-badge ds-num" id="ipCountBadge">0 个 IP</span>
+              <button class="ds-icon-btn" type="button" id="ipRefreshBtn" aria-label="刷新访问 IP 归纳">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.2"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:20%">IP 地址</th>
+                  <th style="width:12%">访问次数</th>
+                  <th style="width:14%">限流拦截</th>
+                  <th style="width:32%">最近请求</th>
+                  <th style="width:22%">首次 / 最近访问</th>
+                </tr>
+              </thead>
+              <tbody id="ipLogsTbody">
+                <tr>
+                  <td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">登录后加载 IP 访问日志</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         <!-- 内容队列 -->
         <section class="ds-card ds-card--pad0 ds-col-12" data-admin-group="dashboard posts boards comments" aria-label="内容管理列表">
           <div class="ds-card-head card-pad-head">
@@ -519,6 +556,69 @@
           </div>
         </section>
 
+        <!-- 违禁词审核词库管理 -->
+        <section class="ds-card ds-card--pad0 ds-col-12" data-admin-group="dashboard posts settings" aria-label="违禁词审核词库">
+          <div class="ds-card-head card-pad-head">
+            <div>
+              <h2 class="ds-card-title">违禁词审核词库</h2>
+              <p class="ds-card-sub">支持按词语设置「直接拦截」「转人工审核」或「自动脱敏 ***」，发帖与评论实时生效。</p>
+            </div>
+            <span class="ds-badge ds-num" id="fwCountBadge">0 条</span>
+          </div>
+
+          <div style="padding:0 var(--ds-space-5) var(--ds-space-4);display:flex;flex-direction:column;gap:var(--ds-space-3)">
+            <form id="fwAddForm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end" novalidate>
+              <div class="ds-field" style="flex:2;min-width:200px">
+                <label class="ds-label" for="fwWordInput">新增违禁词（支持逗号或换行批量输入）</label>
+                <textarea class="ds-textarea" id="fwWordInput" rows="2" style="min-height:42px;resize:vertical" placeholder="例如：代考, 刷单, 违禁词"></textarea>
+              </div>
+              <div class="ds-field" style="min-width:120px">
+                <label class="ds-label" for="fwCategorySelect">分类</label>
+                <select class="ds-select" id="fwCategorySelect">
+                  <option value="general">通用违禁</option>
+                  <option value="spam">广告引流</option>
+                  <option value="abuse">辱骂攻击</option>
+                  <option value="sensitive">敏感内容</option>
+                </select>
+              </div>
+              <div class="ds-field" style="min-width:130px">
+                <label class="ds-label" for="fwActionSelect">触发策略</label>
+                <select class="ds-select" id="fwActionSelect">
+                  <option value="block">直接拦截</option>
+                  <option value="review" selected>转人工审核</option>
+                  <option value="replace">自动脱敏 ***</option>
+                </select>
+              </div>
+              <button class="ds-btn ds-btn--primary" type="submit" id="fwAddBtn">添加违禁词</button>
+            </form>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-radius:var(--ds-radius-md);background:var(--ds-color-surface-soft);border:1px solid var(--ds-color-border)">
+              <input class="ds-input" id="fwTestInput" type="text" style="flex:1;min-width:200px" placeholder="输入测试文本，验证违禁词检测效果…">
+              <button class="ds-btn ds-btn--outline ds-btn--sm" type="button" id="fwTestBtn">检测测试</button>
+              <span id="fwTestResult" style="font-size:var(--ds-text-sm);color:var(--ds-color-text-3)"></span>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:32%">违禁词</th>
+                  <th style="width:18%">分类</th>
+                  <th style="width:20%">触发策略</th>
+                  <th style="width:14%">状态</th>
+                  <th style="width:16%;text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="fwTbody">
+                <tr>
+                  <td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">登录后加载违禁词库</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
       </div>
     </main>
   </div>
@@ -569,7 +669,7 @@
 
       var rows = allQueue.filter(function (r) {
         if (currentTableFilter === 'pending' && r.status !== 'pending') return false;
-        if (kw && r.title.toLowerCase().indexOf(kw) === -1) return false;
+        if (kw && String(r.title || '').toLowerCase().indexOf(kw) === -1) return false;
         return true;
       });
 
@@ -596,21 +696,55 @@
       document.getElementById('prevPageBtn').disabled = currentPage <= 1;
       document.getElementById('nextPageBtn').disabled = currentPage >= totalPages;
 
+      var canModerate = Boolean(window.Api && window.Api.user && window.Api.hasPermBit(12));
+      var modDisabledAttr = canModerate ? '' : ' disabled title="需要内容审核权限"';
       document.getElementById('queueTbody').innerHTML = pageRows.map(function (r) {
         return (
           '<tr>' +
-          '  <td class="cell-title">' + (r.isPinned ? '<span class="ds-badge ds-badge--brand" style="margin-right:6px">置顶</span>' : '') + '<a href="/post/' + encodeURIComponent(r.id) + '" target="_blank" rel="noopener" style="color:inherit">' + esc(r.title) + '</a></td>' +
+          '  <td class="cell-title">' + (r.isPinned ? '<span class="ds-badge ds-badge--brand" style="margin-right:6px">置顶</span>' : '') + '<a href="/post/' + encodeURIComponent(r.id) + '" target="_blank" rel="noopener" style="color:inherit">' + esc(r.title) + '</a>' + (r.reviewReason ? '<div style="font-size:12px;font-weight:400;color:var(--ds-color-brand-text);margin-top:3px">' + esc(r.reviewReason) + '</div>' : '') + '</td>' +
           '  <td class="cell-author">' + esc(r.authorName) + '</td>' +
           '  <td class="cell-status">' + statusBadge(r) + '</td>' +
           '  <td class="cell-time">' + esc(String(r.updatedAt || '').slice(5, 16).replace('T', ' ')) + '</td>' +
           '  <td class="cell-act">' +
                (r.status !== 'published' || r.isArchived
-                 ? '<button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-mod-id="' + esc(r.id) + '" data-mod-act="approve">通过</button>'
-                 : '<button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-mod-id="' + esc(r.id) + '" data-mod-act="archive">归档</button>') +
+                 ? '<button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-mod-id="' + esc(r.id) + '" data-mod-act="approve"' + modDisabledAttr + '>通过</button>'
+                 : '<button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-mod-id="' + esc(r.id) + '" data-mod-act="archive"' + modDisabledAttr + '>归档</button>') +
                (r.status !== 'rejected'
-                 ? '<button class="ds-btn ds-btn--ghost ds-btn--sm" style="color:var(--ds-color-danger)" type="button" data-mod-id="' + esc(r.id) + '" data-mod-act="reject">拦截</button>'
+                 ? '<button class="ds-btn ds-btn--ghost ds-btn--sm" style="color:var(--ds-color-danger)" type="button" data-mod-id="' + esc(r.id) + '" data-mod-act="reject"' + modDisabledAttr + '>拦截</button>'
                  : '') +
           '  </td>' +
+          '</tr>'
+        );
+      }).join('');
+    }
+
+    function renderIpLogs(items, stats) {
+      var badge = document.getElementById('ipCountBadge');
+      var tbody = document.getElementById('ipLogsTbody');
+      var list = Array.isArray(items) ? items : [];
+      var uniqueIps = (stats && typeof stats.uniqueIps === 'number') ? stats.uniqueIps : list.length;
+      var totalHits = (stats && typeof stats.totalHits === 'number') ? stats.totalHits : 0;
+      if (badge) {
+        badge.textContent = uniqueIps + ' 个 IP' + (totalHits ? ' · ' + totalHits + ' 次请求' : '');
+      }
+      if (!tbody) return;
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">暂无 IP 访问记录</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(function (r) {
+        var blockedHtml = r.blockedCount > 0
+          ? '<span class="ds-badge ds-badge--danger ds-num">' + esc(r.blockedCount) + ' 次</span>'
+          : '<span class="ds-badge ds-num">0</span>';
+        var firstTime = String(r.firstSeenAt || '').slice(5, 16).replace('T', ' ');
+        var lastTime = String(r.lastSeenAt || '').slice(5, 16).replace('T', ' ');
+        return (
+          '<tr>' +
+          '  <td class="ds-num" style="font-weight:600">' + esc(r.ip) + '</td>' +
+          '  <td class="ds-num">' + esc(r.hitCount) + '</td>' +
+          '  <td>' + blockedHtml + '</td>' +
+          '  <td class="ds-num" style="font-size:12px;color:var(--ds-color-text-2)">' + esc(r.lastMethod || 'GET') + ' ' + esc(r.lastPath || '/') + '</td>' +
+          '  <td class="ds-num" style="font-size:12px;color:var(--ds-color-text-3)">' + esc(firstTime) + ' ~ ' + esc(lastTime) + '</td>' +
           '</tr>'
         );
       }).join('');
@@ -636,6 +770,12 @@
       document.getElementById('tableBodyWrap').hidden = false;
       document.getElementById('tableEmptyState').hidden = true;
       document.getElementById('saveHint').textContent = '';
+      document.getElementById('fwCountBadge').textContent = '0 条';
+      document.getElementById('fwTbody').innerHTML =
+        '<tr><td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">登录后加载违禁词库</td></tr>';
+      document.getElementById('ipCountBadge').textContent = '0 个 IP';
+      document.getElementById('ipLogsTbody').innerHTML =
+        '<tr><td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">登录后加载 IP 访问日志</td></tr>';
       renderTrendChart(currentRange);
     }
 
@@ -668,8 +808,9 @@
       if (!window.Api.user || !window.Api.hasPermBit(24)) {
         resetAdminView();
         if (bannerText) {
+          const showDemoHint = isLocalDev && window.Api.demoMode === true;
           bannerText.textContent = !window.Api.user
-            ? (isLocalDev ? '演示账号：20240001 / admin123456' : '请使用管理员账号登录站务后台')
+            ? (showDemoHint ? '演示账号：20240001 / admin123456' : '请使用管理员账号登录站务后台')
             : '当前账号无站务后台访问权限，请切换管理员账号';
         }
         banner.hidden = false;
@@ -711,6 +852,7 @@
           liveTrends = d.trends;
           renderTrendChart(currentRange);
         }
+        renderIpLogs(d.ipLogs || [], d.ipStats || null);
         renderQueueTable();
         var saveHintEl = document.getElementById('saveHint');
         if (!canManageCfg) {
@@ -718,6 +860,7 @@
         } else if (saveHintEl.textContent === '当前账号仅可查看配置（需超级管理员保存）') {
           saveHintEl.textContent = '';
         }
+        loadForbiddenWords();
       } catch (e) {
         if (seq !== overviewSeq) return;
         resetAdminView();
@@ -735,13 +878,19 @@
       var btn = e.target.closest('[data-mod-id]');
       if (!btn || btn.disabled) return;
       var act = btn.getAttribute('data-mod-act');
-      if (act === 'reject' && !window.confirm('确定拦截该帖子？拦截后将对普通用户不可见。')) return;
+      var rejectReason = '';
+      if (act === 'reject') {
+        var inputReason = window.prompt('确定拦截该帖子？可输入拦截原因（留空则保留原说明）：', '');
+        if (inputReason === null) return;
+        rejectReason = inputReason.trim();
+      }
       if (act === 'archive' && !window.confirm('确定归档该帖子？归档后将停止公开互动。')) return;
       btn.disabled = true;
       try {
         await window.Api.post('/api/admin/post-status', {
           id: btn.getAttribute('data-mod-id'),
-          action: act
+          action: act,
+          reason: rejectReason || undefined
         });
         if (window.Toast) window.Toast.show(act === 'approve' ? '已审核通过' : (act === 'archive' ? '已归档' : '已拦截'));
         loadAdminOverview();
@@ -766,6 +915,21 @@
     document.getElementById('nextPageBtn').addEventListener('click', function () {
       currentPage += 1;
       renderQueueTable();
+    });
+
+    document.getElementById('ipRefreshBtn').addEventListener('click', async function () {
+      var btn = document.getElementById('ipRefreshBtn');
+      if (!window.Api || !window.Api.user || !window.Api.hasPermBit(24)) return;
+      btn.disabled = true;
+      try {
+        var res = await window.Api.get('/api/admin/ip-logs');
+        var d = res.data || {};
+        renderIpLogs(d.items || [], d.stats || null);
+      } catch (err) {
+        if (window.Toast) window.Toast.show((err && err.message) || '刷新 IP 日志失败', 'error');
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     document.getElementById('tableFilterSeg').addEventListener('click', function (e) {
@@ -849,6 +1013,138 @@
       }
     });
 
+    /* 违禁词库管理 */
+    var FW_CAT_MAP = { general: '通用违禁', spam: '广告引流', abuse: '辱骂攻击', sensitive: '敏感内容' };
+    var FW_ACT_MAP = {
+      block: { text: '直接拦截', cls: 'ds-badge--danger' },
+      review: { text: '转人工审核', cls: 'ds-badge--brand' },
+      replace: { text: '自动脱敏 ***', cls: '' }
+    };
+
+    async function loadForbiddenWords() {
+      var tbody = document.getElementById('fwTbody');
+      var badge = document.getElementById('fwCountBadge');
+      var addBtn = document.getElementById('fwAddBtn');
+      var canModerate = Boolean(window.Api && window.Api.user && window.Api.hasPermBit(12));
+      if (addBtn) addBtn.disabled = !canModerate;
+      if (!tbody || !window.Api || !window.Api.user || !window.Api.hasPermBit(24)) return;
+      var fwDisabledAttr = canModerate ? '' : ' disabled title="需要内容审核权限"';
+      try {
+        var res = await window.Api.get('/api/admin/forbidden-words');
+        var items = (res.data && res.data.items) || [];
+        if (badge) badge.textContent = items.length + ' 条';
+        if (!items.length) {
+          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">暂无违禁词，可在上方添加</td></tr>';
+          return;
+        }
+        tbody.innerHTML = items.map(function (fw) {
+          var actMeta = FW_ACT_MAP[fw.action] || FW_ACT_MAP.review;
+          return (
+            '<tr>' +
+            '  <td style="font-weight:600">' + esc(fw.word) + '</td>' +
+            '  <td><span class="ds-badge">' + esc(FW_CAT_MAP[fw.category] || fw.category) + '</span></td>' +
+            '  <td><span class="ds-badge ' + actMeta.cls + '">' + esc(actMeta.text) + '</span></td>' +
+            '  <td><span class="ds-badge ' + (fw.isEnabled ? 'ds-badge--success' : '') + ' ds-badge--dot">' + (fw.isEnabled ? '已启用' : '已停用') + '</span></td>' +
+            '  <td style="text-align:right;white-space:nowrap">' +
+            '    <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-fw-toggle="' + esc(fw.id) + '" data-fw-enabled="' + (fw.isEnabled ? '1' : '0') + '"' + fwDisabledAttr + '>' + (fw.isEnabled ? '停用' : '启用') + '</button>' +
+            '    <button class="ds-btn ds-btn--ghost ds-btn--sm" style="color:var(--ds-color-danger)" type="button" data-fw-del="' + esc(fw.id) + '"' + fwDisabledAttr + '>删除</button>' +
+            '  </td>' +
+            '</tr>'
+          );
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--ds-color-danger);font-size:var(--ds-text-sm)">' + esc((err && err.message) || '加载违禁词失败') + '</td></tr>';
+      }
+    }
+
+    document.getElementById('fwAddForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var input = document.getElementById('fwWordInput');
+      var wordsVal = input.value.trim();
+      if (!wordsVal) { input.focus(); return; }
+      var btn = document.getElementById('fwAddBtn');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        await window.Api.post('/api/admin/forbidden-words', {
+          words: wordsVal,
+          category: document.getElementById('fwCategorySelect').value,
+          action: document.getElementById('fwActionSelect').value
+        });
+        input.value = '';
+        if (window.Toast) window.Toast.show('违禁词已添加');
+        loadForbiddenWords();
+      } catch (err) {
+        if (err && err.status === 401 && window.AuthModal) {
+          window.AuthModal.open('login', btn);
+        } else if (window.Toast) {
+          window.Toast.show((err && err.message) || '添加失败', 'error');
+        }
+      } finally {
+        btn.disabled = !(window.Api && window.Api.user && window.Api.hasPermBit(12));
+      }
+    });
+
+    document.getElementById('fwTbody').addEventListener('click', async function (e) {
+      var toggleBtn = e.target.closest('[data-fw-toggle]');
+      if (toggleBtn && !toggleBtn.disabled) {
+        toggleBtn.disabled = true;
+        try {
+          await window.Api.patch('/api/admin/forbidden-words', {
+            id: toggleBtn.getAttribute('data-fw-toggle'),
+            isEnabled: toggleBtn.getAttribute('data-fw-enabled') !== '1'
+          });
+          loadForbiddenWords();
+        } catch (err) {
+          if (err && err.status === 401 && window.AuthModal) {
+            window.AuthModal.open('login', toggleBtn);
+          } else if (window.Toast) {
+            window.Toast.show((err && err.message) || '更新失败', 'error');
+          }
+          toggleBtn.disabled = false;
+        }
+        return;
+      }
+      var delBtn = e.target.closest('[data-fw-del]');
+      if (delBtn && !delBtn.disabled) {
+        if (!window.confirm('确定删除该违禁词？')) return;
+        delBtn.disabled = true;
+        try {
+          await window.Api.delete('/api/admin/forbidden-words?id=' + encodeURIComponent(delBtn.getAttribute('data-fw-del')));
+          if (window.Toast) window.Toast.show('已删除违禁词');
+          loadForbiddenWords();
+        } catch (err) {
+          if (err && err.status === 401 && window.AuthModal) {
+            window.AuthModal.open('login', delBtn);
+          } else if (window.Toast) {
+            window.Toast.show((err && err.message) || '删除失败', 'error');
+          }
+          delBtn.disabled = false;
+        }
+      }
+    });
+
+    document.getElementById('fwTestBtn').addEventListener('click', async function () {
+      var text = document.getElementById('fwTestInput').value;
+      var out = document.getElementById('fwTestResult');
+      if (!text.trim()) { out.textContent = '请输入待检测文本'; return; }
+      try {
+        var res = await window.Api.post('/api/admin/forbidden-words/test', { content: text });
+        var d = res.data || {};
+        if (d.decision === 'pass') {
+          out.style.color = 'var(--ds-color-success)';
+          out.textContent = '检测通过（未命中违禁词）';
+        } else {
+          out.style.color = d.decision === 'block' ? 'var(--ds-color-danger)' : 'var(--ds-color-brand-text)';
+          var actText = d.decision === 'block' ? '直接拦截' : (d.decision === 'review' ? '转人工审核' : '自动脱敏');
+          out.textContent = '触发策略：' + actText + '（' + (d.words || []).join('、') + '）';
+        }
+      } catch (err) {
+        out.style.color = 'var(--ds-color-danger)';
+        out.textContent = (err && err.message) || '检测失败';
+      }
+    });
+
     /* 趋势周期切换与动态刷新反馈 */
     var feedBtn = document.getElementById('feedRefreshBtn');
     var feedBox = document.getElementById('adminFeed');
@@ -874,8 +1170,8 @@
         if (d === 0) labels.push('今日');
         else if (d === 1) labels.push('昨日');
         else {
-          var dt = new Date(now - d * 86400000);
-          labels.push((dt.getMonth() + 1) + '/' + dt.getDate());
+          var dt = new Date(now + 8 * 3600000 - d * 86400000);
+          labels.push((dt.getUTCMonth() + 1) + '/' + dt.getUTCDate());
         }
       }
       return labels;

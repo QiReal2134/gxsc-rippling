@@ -15,6 +15,9 @@ function toHex(buffer) {
 
 function fromHex(hex) {
   const clean = String(hex || '');
+  if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) {
+    throw new Error('Invalid hex string');
+  }
   const out = new Uint8Array(clean.length / 2);
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
@@ -55,9 +58,9 @@ export async function verifyPassword(password, stored) {
   const parts = stored.split('$');
   if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
   const iterations = parseInt(parts[1], 10);
-  if (!Number.isInteger(iterations) || iterations < 1000 || iterations > 1_000_000) return false;
+  if (!Number.isInteger(iterations) || iterations < 100_000 || iterations > 100_000) return false;
   if (!parts[2] || parts[2].length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(parts[2])) return false;
-  if (!parts[3] || !/^[0-9a-fA-F]+$/.test(parts[3])) return false;
+  if (!parts[3] || parts[3].length !== 64 || !/^[0-9a-fA-F]+$/.test(parts[3])) return false;
   try {
     const salt = fromHex(parts[2]);
     const expected = parts[3].toLowerCase();
@@ -77,6 +80,18 @@ export async function verifyPassword(password, stored) {
   } catch {
     return false;
   }
+}
+
+export async function safeTokenEqual(a, b) {
+  const s1 = String(a || '');
+  const s2 = String(b || '');
+  if (!s1 || !s2) return false;
+  const [h1, h2] = await Promise.all([sha256Hex(s1), sha256Hex(s2)]);
+  let diff = 0;
+  for (let i = 0; i < h1.length; i += 1) {
+    diff |= h1.charCodeAt(i) ^ h2.charCodeAt(i);
+  }
+  return diff === 0;
 }
 
 /* 稳定哈希 random(id) ∈ [0, 1)，用于推荐流游标分页不漂移（docs/recommend.md） */

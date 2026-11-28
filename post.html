@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>帖子详情 · 西街口</title>
 <script src="/js/prefs.js"></script>
+<script src="/js/markdown.js"></script>
 <link rel="stylesheet" href="/ds.css">
 <link rel="stylesheet" href="/components/avatar.css">
 <style>
@@ -187,7 +188,7 @@
   }
   .article-body{
     font-size:var(--ds-text-md); color:var(--ds-color-text-2);
-    line-height:1.82; white-space:pre-wrap; word-break:break-word;
+    line-height:1.78; word-break:break-word;
   }
 
   /* 媒体图槽 */
@@ -465,11 +466,10 @@
     <header class="topbar">
       <div class="topbar-inner">
         <div class="topbar-left">
-          <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" id="backBtn">
+          <button class="ds-icon-btn" type="button" id="backBtn" aria-label="返回广场" title="返回广场">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M15 6l-6 6 6 6"/>
             </svg>
-            返回广场
           </button>
           <span class="topbar-crumb" id="topCrumb">帖子详情</span>
         </div>
@@ -542,8 +542,9 @@
               <div class="article-tags" id="postTagsBar"></div>
             </div>
 
+            <div id="postReviewBanner" hidden style="padding:10px 14px;border-radius:var(--ds-radius-md);background:var(--ds-color-brand-soft);border:1px solid var(--ds-color-border);font-size:var(--ds-text-sm);color:var(--ds-color-brand-text)"></div>
             <h1 class="article-title" id="postTitle"></h1>
-            <div class="article-body" id="postBody"></div>
+            <div class="article-body md-body" id="postBody"></div>
             <div id="postMediaWrap" hidden></div>
             <div id="postPollWrap" hidden></div>
 
@@ -570,12 +571,11 @@
                   <span id="commentCountChip">0</span>
                 </button>
 
-                <button type="button" class="act-chip" id="shareBtn" aria-label="复制链接">
+                <button type="button" class="act-chip" id="shareBtn" aria-label="复制链接" title="复制链接">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
                     <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                   </svg>
-                  <span>复制链接</span>
                 </button>
               </div>
 
@@ -601,7 +601,7 @@
             <form class="comment-form" id="commentForm" novalidate hidden>
               <label class="ds-label" for="commentInput" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">发表评论</label>
               <textarea class="ds-textarea" id="commentInput" style="height:88px" maxlength="1000" placeholder="写下你的想法…"></textarea>
-              <p class="err" id="commentErr">请输入评论内容</p>
+              <p class="err" id="commentErr" role="alert">请输入评论内容</p>
               <div class="comment-form-foot">
                 <label class="ds-check" id="commentAnonRow">
                   <input type="checkbox" id="commentAnonCheck">
@@ -653,6 +653,7 @@
       var commentsTotal = 0;
       var commentsNextOffset = null;
       var loadSeq = 0;
+      var commentsSeq = 0;
       var isInitialHashHandled = false;
       var lastAuthUserId = undefined;
 
@@ -790,7 +791,7 @@
         wrap.innerHTML = '<div class="post-media">' + p.media.map(function (m) {
           var safeUrl = m && typeof m.url === 'string' && /^(https:\/\/|\/(?!\/))/.test(m.url) ? m.url : '';
           if (safeUrl) {
-            return '<div class="media-slot"><img src="' + esc(safeUrl) + '" alt="' + esc(m.caption || '帖子图片') + '" loading="lazy" referrerpolicy="no-referrer"></div>';
+            return '<div class="media-slot"><img src="' + esc(safeUrl) + '" alt="' + esc(m.caption || '帖子图片') + '" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div>';
           }
           return (
             '<div class="media-slot">' +
@@ -802,10 +803,27 @@
         wrap.hidden = false;
       }
 
+      function renderPostTags(p) {
+        var tagsHtml = '';
+        if (p.isPinned) tagsHtml += '<span class="ds-badge ds-badge--accent">置顶</span>';
+        if (p.status === 'pending') tagsHtml += '<span class="ds-badge ds-badge--brand ds-badge--dot">待审核</span>';
+        if (p.status === 'rejected') tagsHtml += '<span class="ds-badge ds-badge--danger ds-badge--dot">已拦截</span>';
+        if (p.isArchived) tagsHtml += '<span class="ds-badge ds-badge--dot">已归档</span>';
+        if (p.block && p.block.name) {
+          tagsHtml += '<a class="ds-badge" href="/index.html?block=' + encodeURIComponent(p.block.slug || '') + '">' + esc(p.block.name) + '</a>';
+        }
+        document.getElementById('postTagsBar').innerHTML = tagsHtml;
+
+        var pinBtn = document.getElementById('pinBtn');
+        var canPin = Boolean(p.canPin) && p.status === 'published' && !p.isArchived;
+        pinBtn.hidden = !canPin;
+        pinBtn.textContent = p.isPinned ? '取消置顶' : '置顶';
+      }
+
       function renderPost(p) {
         currentPost = p;
         var siteName = (window.Api && window.Api.config && window.Api.config.siteName) || '西街口';
-        document.title = p.title + ' · ' + siteName;
+        document.title = (p.title || '帖子详情') + ' · ' + siteName;
         var brandEl = document.getElementById('brandSiteName');
         if (brandEl) brandEl.textContent = siteName;
         document.getElementById('topCrumb').textContent = (p.block && p.block.name ? p.block.name + ' / ' : '') + p.title;
@@ -822,18 +840,22 @@
           '<span class="post-time" title="' + esc(fmtExactTime(p.createdAt)) + '">' + esc(fmtTime(p.createdAt)) + '</span>';
         document.getElementById('postAuthorBar').innerHTML = authorHtml;
 
-        var tagsHtml = '';
-        if (p.isPinned) tagsHtml += '<span class="ds-badge ds-badge--accent">置顶</span>';
-        if (p.status === 'pending') tagsHtml += '<span class="ds-badge ds-badge--brand ds-badge--dot">待审核</span>';
-        if (p.status === 'rejected') tagsHtml += '<span class="ds-badge ds-badge--danger ds-badge--dot">已拦截</span>';
-        if (p.isArchived) tagsHtml += '<span class="ds-badge ds-badge--dot">已归档</span>';
-        if (p.block && p.block.name) {
-          tagsHtml += '<a class="ds-badge" href="/index.html?block=' + encodeURIComponent(p.block.slug || '') + '">' + esc(p.block.name) + '</a>';
-        }
-        document.getElementById('postTagsBar').innerHTML = tagsHtml;
+        renderPostTags(p);
 
+        var reviewBanner = document.getElementById('postReviewBanner');
+        if (reviewBanner) {
+          if (p.status !== 'published' && p.reviewReason) {
+            reviewBanner.textContent = (p.status === 'rejected' ? '拦截原因：' : '审核说明：') + p.reviewReason;
+            reviewBanner.hidden = false;
+          } else {
+            reviewBanner.hidden = true;
+            reviewBanner.textContent = '';
+          }
+        }
         document.getElementById('postTitle').textContent = p.title || '';
-        document.getElementById('postBody').textContent = p.content || '';
+        document.getElementById('postBody').innerHTML = window.Markdown
+          ? window.Markdown.render(p.content || '')
+          : '<pre style="white-space:pre-wrap;margin:0;font:inherit">' + esc(p.content || '') + '</pre>';
         renderMedia(p);
         renderPoll(p);
 
@@ -857,11 +879,6 @@
         if (sideCommentBtn) sideCommentBtn.disabled = !canInteract;
 
         document.getElementById('commentCountChip').textContent = String(Number(p.commentCount || 0));
-
-        var pinBtn = document.getElementById('pinBtn');
-        var canPin = Boolean(p.canPin) && p.status === 'published' && !p.isArchived;
-        pinBtn.hidden = !canPin;
-        pinBtn.textContent = p.isPinned ? '取消置顶' : '置顶';
 
         /* 右侧栏同步 */
         document.getElementById('sideAuthorInfo').innerHTML =
@@ -1085,7 +1102,7 @@
         try {
           var r = await window.Api.post('/api/post/pin', { id: postId });
           currentPost.isPinned = !!r.data.pinned;
-          renderPost(currentPost);
+          renderPostTags(currentPost);
           showToast(currentPost.isPinned ? '已置顶' : '已取消置顶');
         } catch (err) {
           showToast((err && err.message) || '置顶操作失败', 'error');
@@ -1100,6 +1117,7 @@
       commentInput.addEventListener('input', function () {
         commentErr.classList.remove('on');
         commentInput.setAttribute('aria-invalid', 'false');
+        commentInput.removeAttribute('aria-describedby');
       });
 
       /* 提交评论（校验 + 防重复提交 + 局部更新不刷全页） */
@@ -1114,6 +1132,7 @@
           commentErr.textContent = '请输入评论内容';
           commentErr.classList.add('on');
           commentInput.setAttribute('aria-invalid', 'true');
+          commentInput.setAttribute('aria-describedby', 'commentErr');
           commentInput.focus();
           return;
         }
@@ -1128,6 +1147,9 @@
           });
           commentInput.value = '';
           commentErr.classList.remove('on');
+          commentInput.setAttribute('aria-invalid', 'false');
+          commentInput.removeAttribute('aria-describedby');
+          commentsSeq += 1;
           if (commentsNextOffset === null) {
             commentsItems.push(res.data);
           }
@@ -1149,6 +1171,7 @@
       loadMoreCommentsBtn.addEventListener('click', async function () {
         if (commentsNextOffset === null || loadMoreCommentsBtn.disabled) return;
         var seq = loadSeq;
+        var cSeq = commentsSeq;
         loadMoreCommentsBtn.disabled = true;
         loadMoreCommentsBtn.textContent = '正在加载…';
         try {
@@ -1156,7 +1179,7 @@
             '/api/post/comments?postId=' + encodeURIComponent(postId) +
             '&limit=' + COMMENT_PAGE_SIZE + '&offset=' + commentsNextOffset
           );
-          if (seq !== loadSeq) return;
+          if (seq !== loadSeq || cSeq !== commentsSeq) return;
           var d = res.data || {};
           var existing = new Set(commentsItems.map(function (it) { return it.id; }));
           (d.items || []).forEach(function (it) {

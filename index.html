@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>西街口 · 校园广场</title>
 <script src="js/prefs.js"></script>
+<script src="js/markdown.js"></script>
 <link rel="stylesheet" href="ds.css">
 <link rel="stylesheet" href="components/avatar.css">
 <style>
@@ -161,6 +162,29 @@
     font:inherit; font-size:var(--ds-text-sm); color:var(--ds-color-text);
   }
   .search-box input::placeholder{ color:var(--ds-ink-4); }
+  .search-box input::-webkit-search-cancel-button{ -webkit-appearance:none; appearance:none; }
+  .search-clear{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:20px; height:20px; border:0; border-radius:var(--ds-radius-pill);
+    background:transparent; color:var(--ds-ink-3); cursor:pointer; flex:none; padding:0;
+    transition:background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  }
+  .search-clear[hidden]{ display:none; }
+  @media (hover:hover){ .search-clear:hover{ background:var(--ds-color-surface-sink); color:var(--ds-color-text); } }
+  .search-clear svg{ width:13px; height:13px; }
+
+  .search-banner{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:8px 14px; border-radius:var(--ds-radius-md);
+    background:var(--ds-color-surface); border:1px solid var(--ds-color-border);
+    font-size:var(--ds-text-sm); color:var(--ds-color-text-2);
+  }
+  .search-banner[hidden]{ display:none; }
+  .search-banner strong{ color:var(--ds-color-text); font-weight:600; }
+  mark.search-hl{
+    background:var(--ds-color-brand-soft); color:var(--ds-color-text);
+    padding:0 2px; border-radius:3px; font-weight:600;
+  }
 
   .top-actions{
     display:flex; align-items:center; gap:var(--ds-space-2); margin-left:auto;
@@ -277,19 +301,18 @@
     display:flex; align-items:center; gap:var(--ds-space-2); margin-left:auto;
   }
   .refresh-btn{
-    display:inline-flex; align-items:center; gap:5px;
-    height:30px; padding:0 var(--ds-space-2);
+    display:inline-flex; align-items:center; justify-content:center;
+    width:30px; height:30px; padding:0;
     border:1px solid transparent;
     border-radius:var(--ds-radius-sm);
     background:transparent;
     color:var(--ds-color-text-3);
-    font-size:var(--ds-text-xs); font-weight:400;
     cursor:pointer;
     transition:background-color var(--dur-fast) var(--ease-out),
                color var(--dur-fast) var(--ease-out);
   }
   .refresh-btn svg{
-    width:13px; height:13px;
+    width:15px; height:15px;
     transition:transform var(--dur-slow) var(--ease-out);
   }
   .refresh-btn.is-spinning svg{ transform:rotate(180deg); }
@@ -506,7 +529,7 @@
   /* ============ 发帖弹窗（短任务原地弹出） ============ */
   .sheet-dialog{
     padding:0; margin:auto; border:0; background:transparent;
-    width:min(580px, calc(100vw - 24px));
+    width:min(740px, calc(100vw - 24px));
     max-height:calc(100vh - 28px);
     color:var(--ds-color-text); outline:none;
   }
@@ -577,7 +600,7 @@
       border-top:0; border-left:1px solid var(--ds-color-border); flex-direction:row;
     }
     .rail-btn{
-      min-width:52px; height:48px; padding:4px 6px;
+      flex:1 1 0; min-width:0; height:48px; padding:4px 2px;
       flex-direction:column; justify-content:center; gap:2px;
     }
     .rail-ico{ width:20px; height:20px; }
@@ -602,7 +625,9 @@
     .content{ padding:var(--ds-space-3) var(--ds-space-3) var(--ds-space-8); }
     .feed-bar{ padding:0 var(--ds-space-3); }
     .pill-btn{ padding:0 8px; font-size:var(--ds-text-sm); }
+    .refresh-btn{ width:36px; height:36px; padding:0; }
     .post{ padding:12px 14px; }
+    .act-chip{ height:34px; padding:0 10px; }
     .boards-grid{ grid-template-columns:1fr; }
 
     .fab{
@@ -668,6 +693,15 @@
         </span>
         <span class="rail-label">我的</span>
       </button>
+
+      <a class="rail-btn ds-pressable" href="chat.html" aria-label="公共聊天室">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 11.5a8.4 8.4 0 0 1-12.5 7.3L3 20l1.3-4.6A8.4 8.4 0 1 1 21 11.5z"/>
+          </svg>
+        </span>
+        <span class="rail-label">聊天室</span>
+      </a>
     </nav>
 
     <div class="rail-foot" id="railAdminFoot" hidden>
@@ -701,6 +735,9 @@
               <circle cx="11" cy="11" r="6.4"/><path d="m16 16 4 4"/>
             </svg>
             <input type="search" id="globalSearch" placeholder="搜帖子、选课、失物招领…" aria-label="搜索论坛内容">
+            <button type="button" class="search-clear" id="globalSearchClear" aria-label="清除搜索" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
           </label>
 
           <div class="top-actions">
@@ -733,6 +770,9 @@
               <circle cx="11" cy="11" r="6.4"/><path d="m16 16 4 4"/>
             </svg>
             <input type="search" id="mobileSearch" placeholder="搜帖子、选课、失物招领…" aria-label="移动端搜索论坛内容">
+            <button type="button" class="search-clear" id="mobileSearchClear" aria-label="清除搜索" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
           </label>
 
           <!-- 顶栏版块标签 -->
@@ -746,17 +786,22 @@
               </div>
 
               <div class="feed-tools">
-                <button class="refresh-btn" type="button" id="refreshBtn">
+                <button class="refresh-btn" type="button" id="refreshBtn" aria-label="刷新" title="刷新">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.2"/>
                   </svg>
-                  刷新
                 </button>
               </div>
             </div>
             <h1 class="masthead-title" id="viewTitle" hidden>广场</h1>
             <p class="masthead-sub" id="siteIntroText" hidden></p>
           </section>
+
+          <!-- 搜索结果提示条 -->
+          <div class="search-banner" id="searchBanner" hidden>
+            <span id="searchBannerText"></span>
+            <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" id="clearSearchBannerBtn">清除搜索</button>
+          </div>
 
           <!-- 审核提交提示条 -->
           <div class="ds-card" id="submitNotice" hidden style="padding:10px 14px;background:var(--ds-color-brand-soft);border-color:var(--ds-color-border);display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--ds-text-sm)">
@@ -901,13 +946,41 @@
       </div>
 
       <div class="ds-field">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-          <label class="ds-label" for="postContentInput">正文</label>
-          <span class="ds-help ds-num" id="postContentCount">0 / 5000</span>
+        <div class="md-editor-head">
+          <div style="display:flex;align-items:center;gap:10px">
+            <label class="ds-label" for="postContentInput">正文（支持 Markdown）</label>
+            <div class="ds-seg" id="mdModeSeg" role="group" aria-label="编辑模式">
+              <button type="button" data-md-mode="edit" aria-pressed="true">编辑</button>
+              <button type="button" data-md-mode="preview" aria-pressed="false">预览</button>
+              <button type="button" data-md-mode="split" aria-pressed="false">分栏</button>
+            </div>
+          </div>
+          <span class="ds-help ds-num" id="postContentCount">0 / 20000</span>
         </div>
-        <textarea class="ds-textarea" id="postContentInput" maxlength="5000" style="height:128px" placeholder="正文…"></textarea>
-        <p class="err" id="postContentErr" role="alert">请输入正文（1–5000 字）</p>
+        <div class="md-editor-surface" id="mdEditorSurface">
+          <div class="md-toolbar" id="mdToolbar" role="toolbar" aria-label="Markdown 格式工具栏">
+            <button type="button" class="md-tool-btn" data-md-act="h2" title="二级标题" aria-label="二级标题">H2</button>
+            <button type="button" class="md-tool-btn" data-md-act="h3" title="三级标题" aria-label="三级标题">H3</button>
+            <button type="button" class="md-tool-btn" data-md-act="bold" title="粗体" aria-label="粗体">B</button>
+            <button type="button" class="md-tool-btn" data-md-act="italic" title="斜体" aria-label="斜体"><em>I</em></button>
+            <button type="button" class="md-tool-btn" data-md-act="strike" title="删除线" aria-label="删除线"><s>S</s></button>
+            <button type="button" class="md-tool-btn" data-md-act="code" title="行内代码" aria-label="行内代码">`Code`</button>
+            <button type="button" class="md-tool-btn" data-md-act="codeblock" title="代码块">代码块</button>
+            <button type="button" class="md-tool-btn" data-md-act="quote" title="引用">引用</button>
+            <button type="button" class="md-tool-btn" data-md-act="ul" title="无序列表">列表</button>
+            <button type="button" class="md-tool-btn" data-md-act="link" title="插入链接">链接</button>
+            <button type="button" class="md-tool-btn" data-md-act="image" title="插入图片">图片</button>
+            <button type="button" class="md-tool-btn" data-md-act="hr" title="分割线">分割线</button>
+          </div>
+          <div id="mdEditorBody">
+            <textarea class="ds-textarea" id="postContentInput" maxlength="20000" style="height:220px" placeholder="支持 Markdown 语法：# 标题、**加粗**、`代码`、> 引用、- 列表、[链接](https://...) 等…"></textarea>
+            <div class="md-preview-pane md-body" id="postPreviewPane" hidden></div>
+          </div>
+        </div>
+        <p class="err" id="postContentErr" role="alert">请输入正文（1–20000 字）</p>
       </div>
+
+      <p class="err" id="postSubmitErr" role="alert" style="margin:0"></p>
 
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <label class="ds-switch" id="anonSwitchRow">
@@ -1023,7 +1096,32 @@
         return '<span class="av av--sm"' + tone + ' aria-hidden="true">' + ch + '</span>';
       }
 
-      function renderPostCard(p) {
+      function highlightEsc(text, query) {
+        var str = String(text || '');
+        var q = typeof query === 'string' ? query.trim() : '';
+        if (!q) return esc(str);
+        var terms = [];
+        q.split(/\s+/).forEach(function (t) {
+          if (t && terms.indexOf(t) === -1) terms.push(t);
+        });
+        terms = terms.slice(0, 5).sort(function (a, b) { return b.length - a.length; });
+        if (!terms.length) return esc(str);
+        var pattern = terms.map(function (t) {
+          return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }).join('|');
+        var re = new RegExp('(' + pattern + ')', 'gi');
+        var parts = str.split(re);
+        var out = '';
+        for (var i = 0; i < parts.length; i++) {
+          if (!parts[i]) continue;
+          if (i % 2 === 1) out += '<mark class="search-hl">' + esc(parts[i]) + '</mark>';
+          else out += esc(parts[i]);
+        }
+        return out;
+      }
+
+      function renderPostCard(p, searchQuery) {
+        var sq = typeof searchQuery === 'string' ? searchQuery.trim() : '';
         if (p && (p.type === 'timeline' || p.type === 'vote')) {
           var isTl = p.type === 'timeline';
           var extraBadges = '<span class="ds-badge ds-badge--accent">置顶</span>' +
@@ -1091,22 +1189,27 @@
         }
 
         var postHref = '/post/' + encodeURIComponent(p.id);
+        var titleHtml = sq ? highlightEsc(p.title, sq) : esc(p.title);
+        var plainContent = window.Markdown ? window.Markdown.strip(p.content) : p.content;
+        var excerptHtml = sq ? highlightEsc(plainContent, sq) : esc(plainContent);
+        var authorNameText = author.name || '校内同学';
+        var authorNameHtml = (sq && !author.isAnonymous) ? highlightEsc(authorNameText, sq) : esc(authorNameText);
 
         return (
-          '<article class="post' + (p.isPinned ? ' is-pinned' : '') + '" data-post-id="' + esc(p.id) + '" tabindex="0">' +
+          '<article class="post' + (p.isPinned ? ' is-pinned' : '') + '" data-post-id="' + esc(p.id) + '">' +
           '  <div class="post-body">' +
           '    <div class="post-title-row">' +
-          '      <h2 class="post-title"><a class="post-title-link" href="' + postHref + '">' + esc(p.title) + '</a></h2>' +
+          '      <h2 class="post-title"><a class="post-title-link" href="' + postHref + '">' + titleHtml + '</a></h2>' +
           '      <div class="post-tags">' + badges + '</div>' +
           '    </div>' +
-          '    <p class="post-excerpt">' + esc(p.content) + '</p>' +
+          '    <p class="post-excerpt">' + excerptHtml + '</p>' +
                mediaHtml +
                pollHtml +
           '  </div>' +
           '  <div class="post-head">' +
           '    <div class="post-author">' +
                  renderAvatar(author) +
-          '      <span class="author-name"' + nameStyle + '>' + esc(author.name || '校内同学') + '</span>' +
+          '      <span class="author-name"' + nameStyle + '>' + authorNameHtml + '</span>' +
           '      <span class="post-dot" aria-hidden="true">·</span>' +
           '      <span class="post-time">' + esc(fmtTime(p.createdAt)) + '</span>' +
           '    </div>' +
@@ -1148,6 +1251,10 @@
         var isHome = activeNav === 'home';
         homeControls.hidden = !isHome || wallBlocked;
         loadMoreWrap.hidden = !isHome || wallBlocked || !nextCursor || feedState === 'error';
+        var searchBannerEl = document.getElementById('searchBanner');
+        if (searchBannerEl && (!isHome || wallBlocked || feedState === 'error' || !getSearchQuery())) {
+          searchBannerEl.hidden = true;
+        }
         var railAdminFoot = document.getElementById('railAdminFoot');
         if (railAdminFoot) {
           railAdminFoot.hidden = !(window.Api && window.Api.hasPermBit && window.Api.hasPermBit(24));
@@ -1196,8 +1303,32 @@
         }
         var reqId = ++feedReqSeq;
         wallBlocked = false;
-        feedState = 'ready';
+        var feedSnapKey = (window.Prefs && window.Prefs.FEED_KEY) || 'rippling.feed.v1';
+        var canUseSnap = !appendCursor && !searchQuery && (!activeFilter || activeFilter === 'all');
+        var paintedSnap = false;
+        if (canUseSnap) {
+          try {
+            var rawSnap = localStorage.getItem(feedSnapKey);
+            if (rawSnap) {
+              var parsedSnap = JSON.parse(rawSnap);
+              if (parsedSnap && Array.isArray(parsedSnap.list) && parsedSnap.ts && (Date.now() - parsedSnap.ts < 300000)) {
+                feedState = 'ready';
+                nextCursor = parsedSnap.nextCursor || null;
+                if (parsedSnap.list.length) {
+                  panelHome.innerHTML = parsedSnap.list.map(function (it) { return renderPostCard(it, ''); }).join('');
+                  panelSaved.hidden = true;
+                }
+                syncPanelsVisibility();
+                paintedSnap = true;
+              }
+            }
+          } catch (e) {}
+        }
         if (!appendCursor) {
+          if (!paintedSnap) {
+            feedState = 'loading';
+            panelHome.setAttribute('aria-busy', 'true');
+          }
           nextCursor = null;
           refreshBtn.classList.add('is-spinning');
         } else {
@@ -1206,15 +1337,21 @@
         }
         try {
           var list = [];
+          var saveDataLimit = (window.Api && window.Api.isSaveData) ? '12' : '';
           if (searchQuery) {
-            var sRes = await window.Api.get('/api/search?q=' + encodeURIComponent(searchQuery));
+            var sParams = ['q=' + encodeURIComponent(searchQuery)];
+            if (activeFilter && activeFilter !== 'all') sParams.push('block=' + encodeURIComponent(activeFilter));
+            if (appendCursor) sParams.push('offset=' + encodeURIComponent(appendCursor));
+            if (saveDataLimit) sParams.push('limit=' + saveDataLimit);
+            var sRes = await window.Api.get('/api/search?' + sParams.join('&'));
             if (reqId !== feedReqSeq) return;
             list = sRes.data.items || [];
-            nextCursor = null;
+            nextCursor = (sRes.data.hasMore && sRes.data.nextOffset != null) ? String(sRes.data.nextOffset) : null;
           } else {
             var params = [];
             if (activeFilter && activeFilter !== 'all') params.push('block=' + encodeURIComponent(activeFilter));
             if (appendCursor) params.push('cursor=' + encodeURIComponent(appendCursor));
+            if (saveDataLimit) params.push('limit=' + saveDataLimit);
             var q = params.length ? ('?' + params.join('&')) : '';
             var res = await window.Api.get('/api/recommend' + q);
             if (reqId !== feedReqSeq) return;
@@ -1222,19 +1359,35 @@
               ? (res.data.items || [])
               : (res.data.pinned || []).concat(res.data.items || []);
             nextCursor = res.data.nextCursor || null;
+            if (canUseSnap) {
+              try {
+                localStorage.setItem(feedSnapKey, JSON.stringify({ ts: Date.now(), list: list, nextCursor: nextCursor }));
+              } catch (e) {}
+            }
           }
 
+          feedState = 'ready';
+          panelHome.removeAttribute('aria-busy');
           if (!appendCursor && !list.length) {
             syncPanelsVisibility();
+            var emptyBannerEl = document.getElementById('searchBanner');
+            if (emptyBannerEl) emptyBannerEl.hidden = true;
             panelHome.innerHTML = '';
             panelHome.hidden = true;
             loadMoreWrap.hidden = true;
             document.getElementById('emptyStateTitle').textContent = searchQuery ? '无匹配结果' : '暂无帖子';
-            document.getElementById('emptyStateDesc').hidden = true;
+            var emptyDesc = document.getElementById('emptyStateDesc');
+            if (searchQuery) {
+              emptyDesc.textContent = '没有找到与 “' + searchQuery + '” 相关的帖子，试试更换关键词或切换版块';
+              emptyDesc.hidden = false;
+            } else {
+              emptyDesc.hidden = true;
+            }
             panelSaved.hidden = false;
             return;
           }
           panelSaved.hidden = true;
+          var renderItem = function (it) { return renderPostCard(it, searchQuery); };
           if (appendCursor) {
             var existingIds = new Set();
             panelHome.querySelectorAll('[data-post-id]').forEach(function (el) {
@@ -1242,12 +1395,19 @@
             });
             var deduped = list.filter(function (it) { return !existingIds.has(String(it.id)); });
             if (deduped.length) {
-              panelHome.insertAdjacentHTML('beforeend', deduped.map(renderPostCard).join(''));
+              panelHome.insertAdjacentHTML('beforeend', deduped.map(renderItem).join(''));
             }
           } else {
-            panelHome.innerHTML = list.map(renderPostCard).join('');
+            panelHome.innerHTML = list.map(renderItem).join('');
           }
           syncPanelsVisibility();
+          var sBanner = document.getElementById('searchBanner');
+          var sBannerText = document.getElementById('searchBannerText');
+          if (sBanner && sBannerText && searchQuery && activeNav === 'home') {
+            var shownCount = panelHome.querySelectorAll('[data-post-id]').length;
+            sBannerText.innerHTML = '搜索 <strong>' + esc(searchQuery) + '</strong> · 已显示 <span class="ds-num">' + shownCount + '</span> 条结果' + (nextCursor ? '（可继续加载更多）' : '');
+            sBanner.hidden = false;
+          }
         } catch (err) {
           if (reqId !== feedReqSeq) return;
           if (err.status === 401) {
@@ -1276,8 +1436,18 @@
         }
       }
 
+      function clearFeedLoadingState() {
+        panelHome.classList.remove('is-loading');
+        panelHome.removeAttribute('aria-busy');
+        refreshBtn.classList.remove('is-spinning');
+        loadMoreBtn.disabled = false;
+        loadMoreBtn.textContent = '加载更多';
+      }
+
       async function loadBoards() {
         var reqId = ++feedReqSeq;
+        wallBlocked = false;
+        clearFeedLoadingState();
         syncPanelsVisibility();
         if (!window.Api || !window.Api.isOnline) {
           panelBoards.innerHTML =
@@ -1306,6 +1476,8 @@
             syncPanelsVisibility();
           } else {
             panelBoards.hidden = true;
+            var bErrDesc = document.getElementById('errorDesc');
+            if (bErrDesc) { bErrDesc.textContent = (err && err.message) || '加载版块失败'; bErrDesc.hidden = false; }
             panelError.hidden = false;
           }
         }
@@ -1313,6 +1485,8 @@
 
       async function loadSaved() {
         var reqId = ++feedReqSeq;
+        wallBlocked = false;
+        clearFeedLoadingState();
         meProfileCard.hidden = true;
         panelBoards.hidden = true;
         panelError.hidden = true;
@@ -1352,6 +1526,8 @@
             document.getElementById('authGateDesc').hidden = true;
             panelMe.hidden = false;
           } else {
+            var sErrDesc = document.getElementById('errorDesc');
+            if (sErrDesc) { sErrDesc.textContent = (err && err.message) || '加载收藏失败'; sErrDesc.hidden = false; }
             panelError.hidden = false;
           }
         }
@@ -1359,6 +1535,8 @@
 
       async function loadMe() {
         var reqId = ++feedReqSeq;
+        wallBlocked = false;
+        clearFeedLoadingState();
         panelBoards.hidden = true;
         panelSaved.hidden = true;
         panelError.hidden = true;
@@ -1410,6 +1588,8 @@
             document.getElementById('authGateDesc').hidden = true;
             panelMe.hidden = false;
           } else {
+            var sErrDesc = document.getElementById('errorDesc');
+            if (sErrDesc) { sErrDesc.textContent = (err && err.message) || '加载我的发布失败'; sErrDesc.hidden = false; }
             panelError.hidden = false;
           }
         }
@@ -1445,13 +1625,11 @@
         var btn = e.target.closest('.pill-btn');
         if (!btn) return;
         activeFilter = btn.getAttribute('data-filter') || 'all';
-        if (searchInput) searchInput.value = '';
-        if (mobileSearchInput) mobileSearchInput.value = '';
         document.querySelectorAll('.pill-btn').forEach(function (p) {
           p.setAttribute('aria-pressed', p === btn ? 'true' : 'false');
         });
         syncUrlState();
-        loadHomeFeed();
+        loadHomeFeed(getSearchQuery());
       });
 
       refreshBtn.addEventListener('click', function () {
@@ -1467,6 +1645,7 @@
         activeFilter = 'all';
         if (searchInput) searchInput.value = '';
         if (mobileSearchInput) mobileSearchInput.value = '';
+        syncSearchClearBtns();
         document.querySelectorAll('.pill-btn').forEach(function (p) {
           p.setAttribute('aria-pressed', p.getAttribute('data-filter') === 'all' ? 'true' : 'false');
         });
@@ -1480,6 +1659,7 @@
         activeNav = 'home';
         if (searchInput) searchInput.value = '';
         if (mobileSearchInput) mobileSearchInput.value = '';
+        syncSearchClearBtns();
         document.querySelectorAll('.pill-btn').forEach(function (p) {
           p.setAttribute('aria-pressed', p.getAttribute('data-filter') === activeFilter ? 'true' : 'false');
         });
@@ -1487,7 +1667,7 @@
       });
 
       loadMoreBtn.addEventListener('click', function () {
-        if (nextCursor) loadHomeFeed('', nextCursor);
+        if (nextCursor) loadHomeFeed(getSearchQuery(), nextCursor);
       });
 
       /* 帖子列表交互：点赞 / 收藏 / 投票 / 跳转独立帖子详情页 + 键盘无障碍 */
@@ -1566,7 +1746,9 @@
             });
             refreshActiveView();
           } catch (err) {
-            pollBtns.forEach(function (b) { b.disabled = false; });
+            if (!err || err.status !== 409) {
+              pollBtns.forEach(function (b) { b.disabled = false; });
+            }
             if (err && err.status === 401) window.AuthModal.open('login', voteBtn);
             showErr(err, '投票失败');
           }
@@ -1622,13 +1804,23 @@
       }
       document.getElementById('closeComposeBtn').addEventListener('click', requestCloseCompose);
       document.getElementById('cancelComposeBtn').addEventListener('click', requestCloseCompose);
-      composeDialog.addEventListener('click', function (e) { if (e.target === composeDialog) requestCloseCompose(); });
+      var composeBackdropDown = false;
+      composeDialog.addEventListener('pointerdown', function (e) { composeBackdropDown = e.target === composeDialog; });
+      composeDialog.addEventListener('click', function (e) {
+        if (composeBackdropDown && e.target === composeDialog) requestCloseCompose();
+        composeBackdropDown = false;
+      });
       composeDialog.addEventListener('cancel', function (e) {
         if (hasComposeDraft() && !window.confirm('当前有未发布的内容，确定放弃并关闭吗？')) {
           e.preventDefault();
         }
       });
       composeDialog.addEventListener('close', function () {
+        document.getElementById('postTitleErr').classList.remove('on');
+        document.getElementById('postContentErr').classList.remove('on');
+        document.getElementById('postSubmitErr').classList.remove('on');
+        document.getElementById('postTitleInput').setAttribute('aria-invalid', 'false');
+        document.getElementById('postContentInput').setAttribute('aria-invalid', 'false');
         if (lastComposeTrigger && typeof lastComposeTrigger.focus === 'function' && document.contains(lastComposeTrigger)) {
           lastComposeTrigger.focus();
         }
@@ -1654,27 +1846,109 @@
       var postContentInput = document.getElementById('postContentInput');
       var postTitleCount = document.getElementById('postTitleCount');
       var postContentCount = document.getElementById('postContentCount');
+      var postPreviewPane = document.getElementById('postPreviewPane');
+      var mdEditorBody = document.getElementById('mdEditorBody');
+      var mdMode = 'edit';
+
+      function renderComposePreview() {
+        if (!postPreviewPane) return;
+        var raw = postContentInput.value || '';
+        postPreviewPane.innerHTML = raw.trim()
+          ? (window.Markdown ? window.Markdown.render(raw) : esc(raw))
+          : '<p style="color:var(--ds-ink-4)">暂无正文内容，输入 Markdown 后可在此实时预览…</p>';
+      }
+
+      function setMdMode(nextMode) {
+        mdMode = nextMode;
+        document.querySelectorAll('#mdModeSeg button').forEach(function (b) {
+          b.setAttribute('aria-pressed', b.getAttribute('data-md-mode') === nextMode ? 'true' : 'false');
+        });
+        if (nextMode === 'edit') {
+          mdEditorBody.classList.remove('md-split-grid');
+          postContentInput.hidden = false;
+          postPreviewPane.hidden = true;
+        } else if (nextMode === 'preview') {
+          mdEditorBody.classList.remove('md-split-grid');
+          postContentInput.hidden = true;
+          postPreviewPane.hidden = false;
+          renderComposePreview();
+        } else {
+          mdEditorBody.classList.add('md-split-grid');
+          postContentInput.hidden = false;
+          postPreviewPane.hidden = false;
+          renderComposePreview();
+        }
+      }
+
+      document.getElementById('mdModeSeg').addEventListener('click', function (e) {
+        var btn = e.target.closest('button[data-md-mode]');
+        if (btn) setMdMode(btn.getAttribute('data-md-mode'));
+      });
+
+      function applyMdFormat(act) {
+        if (mdMode === 'preview') setMdMode('edit');
+        var el = postContentInput;
+        var start = el.selectionStart || 0;
+        var end = el.selectionEnd || 0;
+        var val = el.value;
+        var sel = val.slice(start, end);
+        var insert = '';
+        var cursorOffset = 0;
+
+        if (act === 'h2') { insert = '\n## ' + (sel || '二级标题') + '\n'; }
+        else if (act === 'h3') { insert = '\n### ' + (sel || '三级标题') + '\n'; }
+        else if (act === 'bold') { insert = '**' + (sel || '加粗文字') + '**'; cursorOffset = sel ? 0 : -2; }
+        else if (act === 'italic') { insert = '*' + (sel || '斜体文字') + '*'; cursorOffset = sel ? 0 : -1; }
+        else if (act === 'strike') { insert = '~~' + (sel || '删除线') + '~~'; cursorOffset = sel ? 0 : -2; }
+        else if (act === 'code') { insert = '`' + (sel || 'code') + '`'; cursorOffset = sel ? 0 : -1; }
+        else if (act === 'codeblock') { insert = '\n```js\n' + (sel || '// 代码内容') + '\n```\n'; }
+        else if (act === 'quote') { insert = '\n> ' + (sel || '引用内容') + '\n'; }
+        else if (act === 'ul') { insert = '\n- ' + (sel || '列表项') + '\n'; }
+        else if (act === 'link') { insert = '[' + (sel || '链接描述') + '](https://)'; }
+        else if (act === 'image') { insert = '![' + (sel || '图片说明') + '](https://)'; }
+        else if (act === 'hr') { insert = '\n---\n'; }
+
+        el.value = val.slice(0, start) + insert + val.slice(end);
+        var nextPos = start + insert.length + cursorOffset;
+        el.focus();
+        el.setSelectionRange(nextPos, nextPos);
+        updateComposeCounts();
+        if (mdMode === 'split') renderComposePreview();
+      }
+
+      document.getElementById('mdToolbar').addEventListener('click', function (e) {
+        var btn = e.target.closest('button[data-md-act]');
+        if (btn) applyMdFormat(btn.getAttribute('data-md-act'));
+      });
+
       function updateComposeCounts() {
         if (postTitleCount) postTitleCount.textContent = postTitleInput.value.length + ' / 80';
-        if (postContentCount) postContentCount.textContent = postContentInput.value.length + ' / 5000';
+        if (postContentCount) postContentCount.textContent = postContentInput.value.length + ' / 20000';
       }
       postTitleInput.addEventListener('input', function () {
         document.getElementById('postTitleErr').classList.remove('on');
+        document.getElementById('postSubmitErr').classList.remove('on');
         postTitleInput.setAttribute('aria-invalid', 'false');
         updateComposeCounts();
       });
       postContentInput.addEventListener('input', function () {
         document.getElementById('postContentErr').classList.remove('on');
+        document.getElementById('postSubmitErr').classList.remove('on');
         postContentInput.setAttribute('aria-invalid', 'false');
         updateComposeCounts();
+        if (mdMode === 'split') renderComposePreview();
       });
 
       document.getElementById('composeForm').addEventListener('submit', async function (e) {
         e.preventDefault();
+        var submitErrEl = document.getElementById('postSubmitErr');
+        submitErrEl.classList.remove('on');
+        submitErrEl.textContent = '';
+
         var tVal = postTitleInput.value.trim();
         var cVal = postContentInput.value.trim();
         var tBad = !tVal || tVal.length > 80;
-        var cBad = !cVal || cVal.length > 5000;
+        var cBad = !cVal || cVal.length > 20000;
         document.getElementById('postTitleErr').classList.toggle('on', tBad);
         document.getElementById('postContentErr').classList.toggle('on', cBad);
         postTitleInput.setAttribute('aria-invalid', tBad ? 'true' : 'false');
@@ -1695,47 +1969,106 @@
           });
           postTitleInput.value = '';
           postContentInput.value = '';
+          setMdMode('edit');
           updateComposeCounts();
           composeDialog.close();
           if (res.data && res.data.needsReview) {
-            document.getElementById('submitNoticeText').textContent = '已提交，等待审核';
+            var reasonSuffix = res.data.reviewReason ? '（' + res.data.reviewReason + '）' : '';
+            document.getElementById('submitNoticeText').textContent = '已提交，等待审核' + reasonSuffix;
+            submitNotice.hidden = false;
+          } else if (res.data && res.data.sanitized) {
+            document.getElementById('submitNoticeText').textContent = '文章已发布（部分敏感词已自动脱敏处理）';
             submitNotice.hidden = false;
           }
           activeNav = 'home';
           refreshActiveView();
         } catch (err) {
           if (err && err.status === 401) { composeDialog.close(); window.AuthModal.open('login'); }
-          showErr(err, '发帖失败，请检查输入内容');
+          var msg = (err && err.message) || '发帖失败，请检查输入内容';
+          submitErrEl.textContent = msg;
+          submitErrEl.classList.add('on');
+          showErr(err, msg);
         } finally {
           btn.disabled = false;
           btn.textContent = '发布';
         }
       });
 
-      /* 搜索输入回车与快捷键（桌面 + 移动端同步） */
+      /* 搜索输入回车与快捷键（桌面 + 移动端同步 + IME 组合输入保护） */
       var searchInput = document.getElementById('globalSearch');
       var mobileSearchInput = document.getElementById('mobileSearch');
+      var searchClearBtn = document.getElementById('globalSearchClear');
+      var mobileSearchClearBtn = document.getElementById('mobileSearchClear');
+      var clearSearchBannerBtn = document.getElementById('clearSearchBannerBtn');
+
+      function syncSearchClearBtns() {
+        var hasVal = Boolean((searchInput && searchInput.value.trim()) || (mobileSearchInput && mobileSearchInput.value.trim()));
+        if (searchClearBtn) searchClearBtn.hidden = !hasVal;
+        if (mobileSearchClearBtn) mobileSearchClearBtn.hidden = !hasVal;
+      }
+
       if (initQuery) {
         if (searchInput) searchInput.value = initQuery;
         if (mobileSearchInput) mobileSearchInput.value = initQuery;
       }
+      syncSearchClearBtns();
+
       var searchTimer = null;
+      var isSearchComposing = false;
+
+      function triggerSearch(val) {
+        clearTimeout(searchTimer);
+        activeNav = 'home';
+        syncPanelsVisibility();
+        syncUrlState();
+        loadHomeFeed(String(val || '').trim());
+      }
+
+      function clearSearch(focusEl) {
+        clearTimeout(searchTimer);
+        if (searchInput) searchInput.value = '';
+        if (mobileSearchInput) mobileSearchInput.value = '';
+        syncSearchClearBtns();
+        if (focusEl && typeof focusEl.focus === 'function') focusEl.focus();
+        triggerSearch('');
+      }
+
       function onSearchInput(srcEl) {
         var val = srcEl.value;
         if (srcEl === searchInput && mobileSearchInput) mobileSearchInput.value = val;
         if (srcEl === mobileSearchInput && searchInput) searchInput.value = val;
+        syncSearchClearBtns();
+        if (isSearchComposing) return;
         clearTimeout(searchTimer);
         searchTimer = setTimeout(function () {
-          activeNav = 'home';
-          syncPanelsVisibility();
-          syncUrlState();
-          loadHomeFeed(val.trim());
-        }, 240);
+          triggerSearch(val);
+        }, 260);
       }
-      searchInput.addEventListener('input', function () { onSearchInput(searchInput); });
-      if (mobileSearchInput) {
-        mobileSearchInput.addEventListener('input', function () { onSearchInput(mobileSearchInput); });
+
+      function bindSearchEl(el) {
+        if (!el) return;
+        el.addEventListener('compositionstart', function () { isSearchComposing = true; });
+        el.addEventListener('compositionend', function () {
+          isSearchComposing = false;
+          onSearchInput(el);
+        });
+        el.addEventListener('input', function () { onSearchInput(el); });
+        el.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && !isSearchComposing) {
+            e.preventDefault();
+            triggerSearch(el.value);
+          } else if (e.key === 'Escape' && el.value) {
+            e.preventDefault();
+            clearSearch(el);
+          }
+        });
       }
+
+      bindSearchEl(searchInput);
+      bindSearchEl(mobileSearchInput);
+      if (searchClearBtn) searchClearBtn.addEventListener('click', function () { clearSearch(searchInput); });
+      if (mobileSearchClearBtn) mobileSearchClearBtn.addEventListener('click', function () { clearSearch(mobileSearchInput); });
+      if (clearSearchBannerBtn) clearSearchBannerBtn.addEventListener('click', function () { clearSearch(searchInput); });
 
       document.addEventListener('keydown', function (e) {
         if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -1750,7 +2083,11 @@
 
       /* 监听 bootstrap 完成与登录态变更自动刷新 */
       if (window.Api) {
+        var lastAuthUserId;
         window.Api.subscribe(function (st) {
+          var curUid = st.user ? st.user.id : null;
+          if (curUid && curUid !== lastAuthUserId) wallBlocked = false;
+          lastAuthUserId = curUid;
           if (st.ready) refreshActiveView();
         });
       }

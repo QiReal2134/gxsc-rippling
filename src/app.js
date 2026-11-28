@@ -2,7 +2,8 @@
    App Router · 统一 /api/* 业务路由入口（Cloudflare Worker 与 Node 24 共用）
    ========================================================================== */
 
-import { fail } from './shared/http.js';
+import { IP_RATE_LIMIT, IP_RATE_WINDOW_MS, checkIpRateLimit, fail, recordIpAccess } from './shared/http.js';
+import { resolveCdnConfig } from './shared/cdn.js';
 import { ensureSeeded } from './db/seed.js';
 import { isSecureRequest, resolveSession } from './middleware/auth.js';
 import { checkLoginWall } from './middleware/loginWall.js';
@@ -12,6 +13,7 @@ import { handleAuthRoutes } from './routes/auth.js';
 import { handleRecommendRoutes } from './routes/recommend.js';
 import { handleBlockRoutes } from './routes/blocks.js';
 import { handlePostRoutes } from './routes/posts.js';
+import { handleChatRoutes } from './routes/chat.js';
 import { handleAdminRoutes } from './routes/admin.js';
 
 const seededDbs = new WeakSet();
@@ -22,6 +24,7 @@ const ROUTE_HANDLERS = [
   handleRecommendRoutes,
   handleBlockRoutes,
   handlePostRoutes,
+  handleChatRoutes,
   handleAdminRoutes
 ];
 
@@ -29,10 +32,14 @@ function checkCsrfOrigin(request, env, url) {
   const method = request.method;
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
 
-  const trusted = String(env.TRUSTED_ORIGINS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const cdnOrigins = resolveCdnConfig(env).origins;
+  const trusted = [
+    ...String(env.TRUSTED_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    ...cdnOrigins
+  ];
   const isAllowedOrigin = (val) => val === url.origin || trusted.includes(val);
 
   const secFetchSite = (request.headers.get('sec-fetch-site') || '').trim().toLowerCase();
@@ -68,19 +75,75 @@ function hasJsonContentType(request) {
   return len === 0 && request.body === null;
 }
 
-export async function handleApiRequest(request, env) {
+function computeWeakEtag(text) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b);
+  }
+  return `W/"${text.length.toString(16)}-${(h1 >>> 0).toString(16)}${(h2 >>> 0).toString(16)}"`;
+}
+
+function matchesIfNoneMatch(headerVal, etag) {
+  if (!headerVal) return false;
+  return headerVal.split(',').some((tag) => {
+    const t = tag.trim();
+    return t === '*' || t === etag || t === etag.replace(/^W\//, '');
+  });
+}
+
+async function withApiEtag(request, res) {
+  const method = request.method;
+  if ((method !== 'GET' && method !== 'HEAD') || !res || res.status !== 200) {
+    return res;
+  }
+  const headers = new Headers(res.headers);
+  const bodyText = await res.text();
+  const etag = headers.get('etag') || computeWeakEtag(bodyText);
+  headers.set('ETag', etag);
+
+  const ifNoneMatch = request.headers.get('if-none-match');
+  if (matchesIfNoneMatch(ifNoneMatch, etag)) {
+    const notModHeaders = new Headers();
+    for (const k of ['etag', 'cache-control', 'x-edge-cache', 'vary', 'content-type']) {
+      if (headers.has(k)) notModHeaders.set(k, headers.get(k));
+    }
+    return new Response(null, { status: 304, headers: notModHeaders });
+  }
+
+  return new Response(method === 'HEAD' ? null : bodyText, {
+    status: 200,
+    statusText: res.statusText,
+    headers
+  });
+}
+
+export async function handleApiRequest(request, env, ctx) {
   const db = env.DB;
   if (!db) return fail('DB_NOT_BOUND', '数据库未绑定（需绑定名为 DB）', 500);
-
-  if (!seededDbs.has(db) && env.AUTO_SEED !== 'false') {
-    await ensureSeeded(db);
-    seededDbs.add(db);
-  }
 
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
   const secureCookie = isSecureRequest(request);
+
+  const ipLimitRaw = env.IP_RATE_LIMIT !== undefined && env.IP_RATE_LIMIT !== ''
+    ? Number(env.IP_RATE_LIMIT)
+    : IP_RATE_LIMIT;
+  const ipAllowed = checkIpRateLimit(request, ipLimitRaw, IP_RATE_WINDOW_MS, env);
+  if (method !== 'OPTIONS') {
+    const ipAccessTask = recordIpAccess(db, request, { path, method, isBlocked: !ipAllowed, env });
+    if (ctx?.waitUntil) {
+      ctx.waitUntil(ipAccessTask);
+    } else {
+      await ipAccessTask;
+    }
+  }
+  if (!ipAllowed) {
+    return fail('RATE_LIMITED', `请求过于频繁，每个 IP 每秒最多 ${ipLimitRaw} 次请求`, 429, { 'Retry-After': '1' });
+  }
 
   if (!checkCsrfOrigin(request, env, url)) {
     return fail('CSRF_FORBIDDEN', '非法跨站请求来源', 403);
@@ -89,7 +152,16 @@ export async function handleApiRequest(request, env) {
     return fail('UNSUPPORTED_MEDIA_TYPE', '写请求必须使用 application/json', 415);
   }
 
+  if (method === 'OPTIONS') {
+    return new Response(null, { status: 204 });
+  }
+
   try {
+    if (!seededDbs.has(db) && env.AUTO_SEED === 'true' && env.NODE_ENV !== 'production') {
+      await ensureSeeded(db, env);
+      seededDbs.add(db);
+    }
+
     /* 1. 会话中间件 */
     const { user, session, token } = await resolveSession(db, request);
 
@@ -97,16 +169,20 @@ export async function handleApiRequest(request, env) {
     const wallResp = await checkLoginWall(db, request, user);
     if (wallResp) return wallResp;
 
-    /* 3. 边缘缓存包装 + 模块化路由分发 */
-    return await withApiCache(db, request, token, async () => {
-      const ctx = { db, env, request, url, path, method, user, session, token, secureCookie };
+    /* 3. 边缘缓存包装 + 模块化路由分发 + ETag 条件请求 (304 省流量) */
+    const res = await withApiCache(db, request, token, async () => {
+      const routeCtx = { db, env, ctx, request, url, path, method, user, session, token, secureCookie };
       for (const route of ROUTE_HANDLERS) {
-        const res = await route(ctx);
-        if (res) return res;
+        const out = await route(routeCtx);
+        if (out) return out;
       }
       return fail('NOT_FOUND', `未找到接口 ${method} ${path}`, 404);
-    });
+    }, { ctx });
+    return await withApiEtag(request, res);
   } catch (err) {
+    if (err && err.status === 413) {
+      return fail(err.code || 'PAYLOAD_TOO_LARGE', err.message || '请求体超过大小限制', 413);
+    }
     console.error('[API Error]', err);
     return fail('INTERNAL_ERROR', '服务器内部错误', 500);
   }

@@ -7,7 +7,7 @@
     "directory": ".",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/post", "/post/*", "/admin", "/tokens", "/favicon.ico"]
+    "run_worker_first": ["/", "/*.html", "/ds.css", "/js/*", "/components/*", "/api", "/api/*", "/post", "/post/*", "/admin", "/tokens", "/chat", "/vendor/*", "/favicon.ico"]
   },
   "d1_databases": [
     {
@@ -18,7 +18,10 @@
     }
   ],
   "vars": {
+    "NODE_ENV": "production",
     "AUTO_SEED": "false",
-    "TRUSTED_ORIGINS": ""
+    "TRUSTED_ORIGINS": "",
+    "CDN_PROVIDER": "cloudflare",
+    "CDN_DOMAIN": ""
   }
 }

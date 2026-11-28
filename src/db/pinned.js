@@ -123,42 +123,8 @@ export async function canUserSeePost(db, postRow, user, ctx = null) {
   return true;
 }
 
-/* 推荐流每页剔除置顶项使用（与 listActivePinned 保持一致：不含 private、上限 30） */
-export async function listPinnedRefs(db) {
-  const now = new Date().toISOString();
-  const refs = new Set();
-
-  const postRows = await db
-    .prepare(
-      `SELECT id FROM post
-       WHERE is_pinned = 1 AND parent_id IS NULL AND is_deleted = 0 AND is_archived = 0
-         AND status = 'published' AND visibility != 'private'
-       ORDER BY created_at DESC
-       LIMIT 30`
-    )
-    .all();
-  for (const r of postRows.results || []) {
-    refs.add(`post:${r.id}`);
-  }
-
-  const itemRows = await db
-    .prepare(
-      `SELECT target_type, target_id FROM pinned_item
-       WHERE expires_at IS NULL OR expires_at > ?
-       ORDER BY created_at DESC
-       LIMIT 30`
-    )
-    .bind(now)
-    .all();
-  for (const r of itemRows.results || []) {
-    refs.add(`${r.target_type}:${r.target_id}`);
-  }
-
-  return refs;
-}
-
 /* 首页第一页置顶列表（合并 post.is_pinned + pinned_item，按可见性过滤，上限 30） */
-export async function listActivePinned(db, user, preloadedMemberBlocks = null) {
+export async function listActivePinned(db, user, preloadedMemberBlocks = null, opts = {}) {
   const now = new Date().toISOString();
   const seen = new Set();
   const out = [];
@@ -175,7 +141,7 @@ export async function listActivePinned(db, user, preloadedMemberBlocks = null) {
        WHERE p.is_pinned = 1 AND p.parent_id IS NULL AND p.is_deleted = 0 AND p.is_archived = 0
          AND p.status = 'published' AND p.visibility != 'private'
        ORDER BY p.created_at DESC
-       LIMIT 40`
+       LIMIT 100`
     )
     .all();
 
@@ -188,7 +154,7 @@ export async function listActivePinned(db, user, preloadedMemberBlocks = null) {
     const key = `post:${row.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(serializePostItem(row));
+    out.push(serializePostItem(row, {}, opts));
     if (out.length >= 30) return out;
   }
 
@@ -197,7 +163,7 @@ export async function listActivePinned(db, user, preloadedMemberBlocks = null) {
       `SELECT * FROM pinned_item
        WHERE expires_at IS NULL OR expires_at > ?
        ORDER BY created_at DESC
-       LIMIT 40`
+       LIMIT 100`
     )
     .bind(now)
     .all();
@@ -234,13 +200,15 @@ export async function listActivePinned(db, user, preloadedMemberBlocks = null) {
       const tl = tlMap.get(item.target_id);
       if (!tl) continue;
       seen.add(key);
+      const tlContent = String(tl.content || '');
+      const limit = Number(opts.excerptLimit || 0);
       out.push({
         type: 'timeline',
         targetType: 'timeline',
         targetId: tl.id,
         id: tl.id,
         title: tl.title,
-        content: tl.content,
+        content: limit > 0 && tlContent.length > limit ? tlContent.slice(0, limit) + '…' : tlContent,
         eventDate: tl.event_date,
         isPinned: true,
         likeCount: tl.like_count,
@@ -271,17 +239,33 @@ export async function listActivePinned(db, user, preloadedMemberBlocks = null) {
 
 function safeJson(raw, fallback) {
   if (!raw) return fallback;
-  try { return JSON.parse(raw); } catch { return fallback; }
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(fallback)) {
+      return Array.isArray(parsed) ? parsed : fallback;
+    }
+    if (fallback === null || typeof fallback === 'object') {
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : fallback;
+    }
+    return parsed;
+  } catch {
+    return fallback;
+  }
 }
 
-export function serializePostItem(row, userState = {}) {
+export function serializePostItem(row, userState = {}, opts = {}) {
+  const rawContent = String(row.content || '');
+  const limit = Number(opts.excerptLimit || 0);
+  const contentTruncated = limit > 0 && rawContent.length > limit;
+  const content = contentTruncated ? rawContent.slice(0, limit) + '…' : rawContent;
   return {
     type: 'post',
     targetType: 'post',
     targetId: row.id,
     id: row.id,
     title: row.title || '',
-    content: row.content || '',
+    content,
+    ...(contentTruncated ? { contentTruncated: true } : {}),
     media: safeJson(row.media_json, []),
     poll: safeJson(row.poll_json, null),
     block: row.block_id
@@ -291,6 +275,7 @@ export function serializePostItem(row, userState = {}) {
     isPinned: row.is_pinned === 1,
     isArchived: row.is_archived === 1,
     status: row.status,
+    reviewReason: row.status !== 'published' ? (row.review_reason || null) : null,
     likeCount: Number(row.like_count || 0),
     commentCount: Number(row.comment_count || 0),
     liked: !!userState.liked,

@@ -7,15 +7,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createCampusServer } from '../server.mjs';
 
 const tmpDb = path.join(os.tmpdir(), `rippling-verify-${Date.now()}.sqlite`);
-const { server, db } = createCampusServer({ dbPath: tmpDb });
-
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const port = server.address().port;
-const BASE = `http://127.0.0.1:${port}`;
+let server;
+let db;
+let BASE = '';
 
 function cookieHeader(setCookieHeader) {
   if (!setCookieHeader) return '';
@@ -39,6 +38,9 @@ const checks = [];
 function pass(name) { checks.push(name); }
 
 try {
+  ({ server, db } = createCampusServer({ dbPath: tmpDb, ipRateLimit: 0 }));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  BASE = `http://127.0.0.1:${server.address().port}`;
   /* 1. Bootstrap & 缓存命中测试 */
   const boot = await api('/api/bootstrap');
   assert.equal(boot.status, 200);
@@ -344,8 +346,22 @@ try {
   assert.equal(pctSearch.status, 200);
   assert.equal(pctSearch.json.data.items.length, 0, '/api/search 必须转义 LIKE 通配符 %/_，不得匹配全表');
 
+  /* 搜索优化：多词分词、版块过滤、分页与匿名隐私保护 */
+  const multiTermSearch = await api('/api/search?q=' + encodeURIComponent('线性代数 讨论帖'), { cookie: stuCookie });
+  assert.equal(multiTermSearch.status, 200);
+  assert.ok((multiTermSearch.json.data.items || []).some((p) => p.id === createdId), '多关键词分词（标题/正文+版块）应命中目标帖子');
+
+  const wrongBlockSearch = await api('/api/search?q=' + encodeURIComponent('线性代数') + '&block=confession', { cookie: stuCookie });
+  assert.equal(wrongBlockSearch.status, 200);
+  assert.ok(!(wrongBlockSearch.json.data.items || []).some((p) => p.id === createdId), '按版块过滤应排除其他版块帖子');
+
+  const pagedSearch = await api('/api/search?q=' + encodeURIComponent('线性代数') + '&limit=1&offset=0', { cookie: stuCookie });
+  assert.equal(pagedSearch.status, 200);
+  assert.ok((pagedSearch.json.data.items || []).length <= 1, 'limit=1 应限制返回条数');
+  assert.equal(typeof pagedSearch.json.data.hasMore, 'boolean', '搜索响应应包含 hasMore 布尔字段');
+
   /* 验证登出真正撤销数据库会话（含哈希 token） */
-  const logoutCookie = loginLower.headers.getSetCookie ? loginLower.headers.getSetCookie()[0].split(';')[0] : '';
+  const logoutCookie = cookieHeader(loginLower.setCookie);
   assert.ok(logoutCookie, '登录应签发会话 Cookie');
   const beforeLogout = await api('/api/auth/get-session', { cookie: logoutCookie });
   assert.ok(beforeLogout.json.data.session, '登出前会话应有效');
@@ -486,7 +502,7 @@ try {
     });
     assert.ok(httpsStatic.headers.get('strict-transport-security'), 'M-02/M-05: 反代 HTTPS 静态响应应附带 HSTS');
   } finally {
-    proxySrv.server.close();
+    await new Promise((r) => proxySrv.server.close(r));
     proxySrv.db.close();
   }
 
@@ -547,8 +563,11 @@ try {
   assert.equal(okPwdChange.status, 200, 'H-03: 改密成功返回 200');
   const bobSess2Check = await api('/api/auth/get-session', { cookie: bobSess2 });
   assert.equal(bobSess2Check.json.data.session, null, 'H-03: 改密后其余设备会话必须被吊销');
-  const bobSess1Check = await api('/api/auth/get-session', { cookie: bobSess1 });
-  assert.ok(bobSess1Check.json.data.session, 'H-03: 改密后当前会话保持有效');
+  const bobOldSess1Check = await api('/api/auth/get-session', { cookie: bobSess1 });
+  assert.equal(bobOldSess1Check.json.data.session, null, 'H-03: 改密后旧当前会话令牌必须轮换失效');
+  assert.ok(okPwdChange.setCookie, 'H-03: 改密后应下发新的轮换会话 Cookie');
+  const bobSess1Check = await api('/api/auth/get-session', { cookie: okPwdChange.setCookie });
+  assert.ok(bobSess1Check.json.data.session, 'H-03: 改密后新轮换会话保持有效');
 
   let latestBobCookie = bobSess1;
   for (let i = 0; i < 12; i += 1) {
@@ -579,19 +598,245 @@ try {
   assert.equal(lockedRes.status, 429, 'M-04: 连续失败 5 次后账号维度应触发 429 退避锁定');
 
   // L-03: post.html 外链图片仅允许 https:// 且带 referrerpolicy="no-referrer"
-  const postHtmlSrc = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'post.html'), 'utf8');
+  const postHtmlSrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'post.html'), 'utf8');
   assert.ok(postHtmlSrc.includes('referrerpolicy="no-referrer"'), 'L-03: post.html 媒体图片必须设置 referrerpolicy="no-referrer"');
   assert.ok(postHtmlSrc.includes('/^(https:\\/\\/|\\/(?!\\/))/'), 'L-03: post.html 媒体图片仅允许 https:// 或站内相对路径');
 
   pass('安全审计 11 项加固回归测试全部通过');
 
+  /* 4b. Markdown 文章发布与违禁词审核全链路验收 */
+  const mdUserReg = await api('/api/auth/register', {
+    method: 'POST',
+    body: { nickname: 'Markdown作者', account: '20240888', password: 'password123' }
+  });
+  assert.equal(mdUserReg.status, 200);
+  const mdCookie = mdUserReg.setCookie;
+
+  const adminLoginFw = await api('/api/auth/login', {
+    method: 'POST',
+    body: { account: '20240001', password: 'admin123456' }
+  });
+  assert.equal(adminLoginFw.status, 200);
+  const fwAdminCookie = adminLoginFw.setCookie;
+
+  // 管理员新增脱敏词 & 拦截词 & 转审词
+  const fwAddRes = await api('/api/admin/forbidden-words', {
+    method: 'POST',
+    cookie: fwAdminCookie,
+    body: { words: '自动脱敏词, 严禁广告词', category: 'spam', action: 'replace' }
+  });
+  assert.equal(fwAddRes.status, 200);
+  assert.equal(fwAddRes.json.data.added, 2);
+
+  const fwListRes = await api('/api/admin/forbidden-words', { cookie: fwAdminCookie });
+  assert.equal(fwListRes.status, 200);
+  const maskItem = fwListRes.json.data.items.find((x) => x.word === '严禁广告词');
+  assert.ok(maskItem, '违禁词列表应包含新增词条');
+
+  // 将「严禁广告词」策略调整为 block
+  const fwPatchRes = await api('/api/admin/forbidden-words', {
+    method: 'PATCH',
+    cookie: fwAdminCookie,
+    body: { id: maskItem.id, action: 'block', isEnabled: true }
+  });
+  assert.equal(fwPatchRes.status, 200);
+  assert.equal(fwPatchRes.json.data.action, 'block');
+
+  // 1) 命中 block 策略（含插空变形 "代 考"）直接拦截 400
+  const blockedPost = await api('/api/post', {
+    method: 'POST',
+    cookie: mdCookie,
+    body: { block: 'discussion', title: '测试拦截', content: '这里包含 代 考 变形违禁词' }
+  });
+  assert.equal(blockedPost.status, 400);
+  assert.equal(blockedPost.json.error.code, 'FORBIDDEN_WORD');
+
+  // 2) 命中 review 策略（违禁测试词）自动进入 pending 人工审核
+  const reviewPost = await api('/api/post', {
+    method: 'POST',
+    cookie: mdCookie,
+    body: { block: 'discussion', title: '敏感词转审测试', content: '正文触发违禁测试词进入人工审核' }
+  });
+  assert.equal(reviewPost.status, 200);
+  assert.equal(reviewPost.json.data.status, 'pending');
+  assert.equal(reviewPost.json.data.needsReview, true);
+  assert.ok(String(reviewPost.json.data.reviewReason || '').includes('违禁测试词'));
+
+  // 3) 命中 replace 策略（自动脱敏词）自动替换为 *** 后发布
+  const mdContent = [
+    '## 实验报告整理',
+    '',
+    '这里是 **加粗重点** 与 `inlineCode()`，以及 [恶意链接](javascript:alert(1))。',
+    '',
+    '> 引用提示：自动脱敏词 会被隐藏。',
+    '',
+    '- 列表项一',
+    '- [x] 已完成校对',
+    '',
+    '```js',
+    'console.log("hello markdown");',
+    '```'
+  ].join('\n');
+  const mdPostRes = await api('/api/post', {
+    method: 'POST',
+    cookie: mdCookie,
+    body: { block: 'discussion', title: 'Markdown 文章发布测试', content: mdContent }
+  });
+  assert.equal(mdPostRes.status, 200);
+  assert.equal(mdPostRes.json.data.status, 'published');
+  assert.equal(mdPostRes.json.data.sanitized, true);
+  assert.ok(!mdPostRes.json.data.content.includes('自动脱敏词'), 'replace 策略应将违禁词替换为 ***');
+  assert.ok(mdPostRes.json.data.content.includes('***'));
+  const mdPostId = mdPostRes.json.data.id;
+
+  // 4) 评论违禁词拦截
+  const badComment = await api('/api/post/comments', {
+    method: 'POST',
+    cookie: mdCookie,
+    body: { postId: mdPostId, content: '评论区也不能发代考信息' }
+  });
+  assert.equal(badComment.status, 400);
+  assert.equal(badComment.json.error.code, 'FORBIDDEN_WORD');
+
+  // 5) 违禁词测试接口 + 删除测试词
+  const fwTestRes = await api('/api/admin/forbidden-words/test', {
+    method: 'POST',
+    cookie: fwAdminCookie,
+    body: { content: '包含严禁广告词的文本' }
+  });
+  assert.equal(fwTestRes.status, 200);
+  assert.equal(fwTestRes.json.data.decision, 'block');
+
+  const fwDelRes = await api(`/api/admin/forbidden-words?id=${encodeURIComponent(maskItem.id)}`, {
+    method: 'DELETE',
+    cookie: fwAdminCookie
+  });
+  assert.equal(fwDelRes.status, 200);
+
+  pass('Markdown 文章发布与违禁词三态审核（拦截 / 转审 / 脱敏）全链路通过');
+
+  /* 4c. 健康检查与公共聊天室（房间/消息收发/引用/游标分页/违禁词/撤回）全链路验收 */
+  const healthRes = await api('/api/health');
+  assert.equal(healthRes.status, 200);
+  assert.equal(healthRes.json.data.status, 'ok');
+  assert.ok(healthRes.json.data.time);
+
+  const roomsRes = await api('/api/chat/rooms');
+  assert.equal(roomsRes.status, 200);
+  const roomIds = (roomsRes.json.data.rooms || []).map((r) => r.id);
+  assert.deepEqual(roomIds, ['public', 'study', 'life']);
+
+  const badRoomRes = await api('/api/chat/messages?room=nonexistent');
+  assert.equal(badRoomRes.status, 404);
+
+  const unauthChatPost = await api('/api/chat/messages', {
+    method: 'POST',
+    body: { room: 'public', content: '未登录发言应被拦截' }
+  });
+  assert.equal(unauthChatPost.status, 401);
+
+  const chatMsg1 = await api('/api/chat/messages', {
+    method: 'POST',
+    cookie: stuCookie,
+    body: { room: 'public', content: '聊天室第一条测试消息' }
+  });
+  assert.equal(chatMsg1.status, 200);
+  const msg1 = chatMsg1.json.data.message;
+  assert.equal(msg1.roomId, 'public');
+
+  await new Promise((r) => setTimeout(r, 5));
+  const chatMsg2 = await api('/api/chat/messages', {
+    method: 'POST',
+    cookie: stuCookie,
+    body: { room: 'public', content: '引用第一条消息的回复', replyToId: msg1.id }
+  });
+  assert.equal(chatMsg2.status, 200);
+  const msg2 = chatMsg2.json.data.message;
+  assert.equal(msg2.replyTo?.id, msg1.id);
+
+  await new Promise((r) => setTimeout(r, 5));
+  const chatMsg3 = await api('/api/chat/messages', {
+    method: 'POST',
+    cookie: stuCookie,
+    body: { room: 'public', content: '包含自动脱敏词的聊天内容' }
+  });
+  assert.equal(chatMsg3.status, 200);
+  const msg3 = chatMsg3.json.data.message;
+  assert.ok(!msg3.content.includes('自动脱敏词'), '聊天室 replace 策略应将违禁词替换为 ***');
+  assert.ok(msg3.content.includes('***'));
+
+  const chatBlocked = await api('/api/chat/messages', {
+    method: 'POST',
+    cookie: stuCookie,
+    body: { room: 'public', content: '聊天室发 代 考 违禁词' }
+  });
+  assert.equal(chatBlocked.status, 400);
+  assert.equal(chatBlocked.json.error?.code, 'FORBIDDEN_WORD');
+
+  const chatAfter = await api(`/api/chat/messages?room=public&after=${encodeURIComponent(msg1.createdAt)}&afterId=${encodeURIComponent(msg1.id)}`);
+  assert.equal(chatAfter.status, 200);
+  const afterIds = (chatAfter.json.data.messages || []).map((m) => m.id);
+  assert.ok(!afterIds.includes(msg1.id), 'after 游标不应包含基准消息本身');
+  assert.ok(afterIds.includes(msg2.id) && afterIds.includes(msg3.id), 'after 游标应返回后续新消息');
+
+  const chatBefore = await api(`/api/chat/messages?room=public&before=${encodeURIComponent(msg3.createdAt)}&beforeId=${encodeURIComponent(msg3.id)}&limit=1`);
+  assert.equal(chatBefore.status, 200);
+  assert.equal(chatBefore.json.data.messages.length, 1);
+  assert.equal(chatBefore.json.data.messages[0].id, msg2.id, 'before 游标应向前拉取最近 1 条历史消息');
+  assert.equal(chatBefore.json.data.hasMore, true);
+
+  const forbidChatDel = await api(`/api/chat/messages?id=${encodeURIComponent(msg1.id)}`, {
+    method: 'DELETE',
+    cookie: mdCookie
+  });
+  assert.equal(forbidChatDel.status, 403, '他人不得撤回其他用户的聊天消息');
+
+  const selfChatDel = await api(`/api/chat/messages?id=${encodeURIComponent(msg1.id)}`, {
+    method: 'DELETE',
+    cookie: stuCookie
+  });
+  assert.equal(selfChatDel.status, 200);
+  assert.equal(selfChatDel.json.data.deleted, true);
+
+  const adminChatDel = await api('/api/chat/messages', {
+    method: 'DELETE',
+    cookie: fwAdminCookie,
+    body: { id: msg2.id }
+  });
+  assert.equal(adminChatDel.status, 200);
+
+  const dupChatDel = await api(`/api/chat/messages?id=${encodeURIComponent(msg1.id)}`, {
+    method: 'DELETE',
+    cookie: stuCookie
+  });
+  assert.equal(dupChatDel.status, 404);
+
+  const chatListAfterDel = await api('/api/chat/messages?room=public');
+  const remainingIds = new Set((chatListAfterDel.json.data.messages || []).map((m) => m.id));
+  assert.ok(!remainingIds.has(msg1.id) && !remainingIds.has(msg2.id) && remainingIds.has(msg3.id));
+
+  pass('/api/health 与 /api/chat 房间、消息收发、引用、分页、违禁词与撤回全链路通过');
+
   /* 5. 无头浏览器端到端验证与截图 */
-  const scratchOut = process.env.E2E_SCREENSHOT_DIR || path.join(os.tmpdir(), 'rippling-e2e-shots');
-  const chromePath = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-  if (!fs.existsSync(chromePath)) {
-    console.warn(`[verify-fullstack] 未找到 Chrome (${chromePath})，跳过无头浏览器 E2E 测试（可通过 CHROME_PATH 指定）。`);
+  const defaultScratchOut = path.join(os.tmpdir(), 'rippling-e2e-shots');
+  const scratchOut = process.env.E2E_SCREENSHOT_DIR || defaultScratchOut;
+  const chromeCandidates = [
+    process.env.CHROME_PATH,
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  ].filter(Boolean);
+  const chromePath = chromeCandidates.find((p) => fs.existsSync(p)) || '';
+  if (!chromePath) {
+    if (process.env.REQUIRE_E2E === '1') {
+      throw new Error('REQUIRE_E2E=1 但未找到可用的 Chrome/Chromium 可执行文件');
+    }
+    console.warn('[verify-fullstack] 未找到 Chrome/Chromium，跳过无头浏览器 E2E 测试（可通过 CHROME_PATH 指定）。');
   }
-  if (fs.existsSync(chromePath)) {
+  if (chromePath) {
     fs.mkdirSync(scratchOut, { recursive: true });
     const debugPort = 9400 + Math.floor(Math.random() * 300);
     const userDataDir = path.join(os.tmpdir(), `chrome-e2e-${Date.now()}`);
@@ -605,6 +850,7 @@ try {
       'about:blank'
     ], { stdio: 'ignore' });
 
+    let ws = null;
     try {
       let targets = null;
       for (let i = 0; i < 40; i++) {
@@ -616,7 +862,7 @@ try {
       }
       const pageTarget = Array.isArray(targets) ? targets.find((t) => t.type === 'page') : null;
       assert.ok(pageTarget && pageTarget.webSocketDebuggerUrl, 'Chrome CDP 未能在超时内暴露 page target');
-      const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+      ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
       await new Promise((r, rej) => { ws.onopen = r; ws.onerror = rej; });
 
       let idSeq = 0;
@@ -702,7 +948,8 @@ try {
       // 访问管理后台 -> 验证真实 SQLite 统计与队列已渲染
       await goto(`${BASE}/admin.html`);
       const kpiUsers = await evalJs(`document.getElementById('kpiUsers').textContent`);
-      assert.equal(kpiUsers, '6', '管理后台实时加载 SQLite 注册成员数');
+      const dbUserCount = await db.prepare('SELECT COUNT(*) AS c FROM user').first();
+      assert.equal(kpiUsers, String(dbUserCount.c), '管理后台实时加载 SQLite 注册成员数');
       await shot('final-admin-live.png');
 
       await evalJs(`window.Prefs.setTheme('dark')`);
@@ -710,9 +957,24 @@ try {
       await shot('final-admin-dark-live.png');
       await evalJs(`window.Prefs.resetTheme()`);
 
-      // 验证后台审核列表标题已链接到 /post/:id
+      // 验证后台审核列表标题已链接到 /post/:id 且违禁词库已渲染
       const adminPostHref = await evalJs(`document.querySelector('#queueTbody .cell-title a')?.getAttribute('href') || ''`);
       assert.ok(adminPostHref.startsWith('/post/'), '管理后台审核列表标题可直接点开 /post/:id 预览');
+      const fwRowsCount = await evalJs(`document.querySelectorAll('#fwTbody tr').length`);
+      assert.ok(fwRowsCount >= 1, '管理后台违禁词库表格已真实渲染');
+
+      // 验证 Markdown 文章详情页真实渲染与 XSS 链接拦截
+      await goto(`${BASE}/post/${encodeURIComponent(mdPostId)}`);
+      const mdDom = await evalJs(`({
+        hasH2: Boolean(document.querySelector('#postBody h2')),
+        hasStrong: Boolean(document.querySelector('#postBody strong')),
+        hasPre: Boolean(document.querySelector('#postBody pre code')),
+        hasJsHref: Boolean(document.querySelector('#postBody a[href^="javascript:"]'))
+      })`);
+      assert.equal(mdDom.hasH2, true, 'Markdown 二级标题已渲染为 <h2>');
+      assert.equal(mdDom.hasStrong, true, 'Markdown 加粗已渲染为 <strong>');
+      assert.equal(mdDom.hasPre, true, 'Markdown 代码块已渲染为 <pre><code>');
+      assert.equal(mdDom.hasJsHref, false, 'Markdown 必须拦截 javascript: 危险链接');
 
       // 返回广场验证不再使用帖子详情弹窗，且帖子卡片链接指向 /post/:id
       await goto(`${BASE}/index.html`);
@@ -749,17 +1011,79 @@ try {
 
       assert.equal(pageErrors.length, 0, '全流程零前端运行时异常: ' + pageErrors.join(' | '));
       pass('无头 Chrome 端到端交互、原地弹窗切换与多视口渲染验收通过');
-
-      ws.close();
     } finally {
-      proc.kill();
-      await new Promise((r) => setTimeout(r, 200));
+      try { if (ws) ws.close(); } catch {}
+      if (proc.exitCode === null && proc.signalCode === null) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            try { proc.kill('SIGKILL'); } catch {}
+            resolve();
+          }, 3000);
+          proc.once('exit', () => {
+            clearTimeout(timer);
+            resolve();
+          });
+          try { proc.kill(); } catch {
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+      }
       try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
+      if (!process.env.E2E_SCREENSHOT_DIR) {
+        try { fs.rmSync(scratchOut, { recursive: true, force: true }); } catch {}
+      }
+    }
+  }
+
+  /* 12. betterLog：IP 访问归纳与 5 次/秒限流校验 */
+  {
+    const rateSrv = createCampusServer({ dbPath: ':memory:' });
+    await new Promise((r) => rateSrv.server.listen(0, '127.0.0.1', r));
+    try {
+      const rPort = rateSrv.server.address().port;
+      const rBase = `http://127.0.0.1:${rPort}`;
+      const loginRes = await fetch(`${rBase}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ account: '20240001', password: 'admin123456' })
+      });
+      assert.equal(loginRes.status, 200);
+      const adminRateCookie = cookieHeader(loginRes.headers.get('set-cookie'));
+
+      // 同 1 秒窗口内前 5 次（含上面 loginRes 共 5 次）应放行，第 6 次必须触发 429
+      for (let i = 0; i < 4; i += 1) {
+        const res = await fetch(`${rBase}/api/bootstrap`);
+        assert.equal(res.status, 200, `第 ${i + 2} 次请求应放行`);
+      }
+      const blockedRes = await fetch(`${rBase}/api/bootstrap`);
+      assert.equal(blockedRes.status, 429, '同一 IP 1 秒内第 6 次请求必须返回 429');
+      const blockedJson = await blockedRes.json();
+      assert.equal(blockedJson.error?.code, 'RATE_LIMITED');
+      assert.equal(blockedRes.headers.get('retry-after'), '1');
+
+      // 等待时间窗重置后恢复正常，并校验后台 IP 归纳统计
+      await new Promise((r) => setTimeout(r, 1100));
+      const ipLogsRes = await fetch(`${rBase}/api/admin/ip-logs`, {
+        headers: { Cookie: adminRateCookie }
+      });
+      assert.equal(ipLogsRes.status, 200);
+      const ipLogsJson = await ipLogsRes.json();
+      assert.equal(ipLogsJson.data.stats.rateLimitPerSec, 5);
+      assert.equal(ipLogsJson.data.stats.uniqueIps, 1, '同一 IP 多次访问应归纳为 1 条记录');
+      const entry = ipLogsJson.data.items[0];
+      assert.equal(entry.ip, '127.0.0.1');
+      assert.ok(entry.hitCount >= 7, '应累计记录所有请求次数');
+      assert.ok(entry.blockedCount >= 1, '应累计记录被限流拦截次数');
+      pass('betterLog：后台 IP 归纳统计与每 IP 5 次/秒请求限制全部通过');
+    } finally {
+      await new Promise((r) => rateSrv.server.close(r));
+      rateSrv.db.close();
     }
   }
 } finally {
-  server.close();
-  db.close();
+  if (server) await new Promise((r) => server.close(r));
+  if (db) db.close();
   for (const f of [tmpDb, `${tmpDb}-wal`, `${tmpDb}-shm`]) {
     try { fs.rmSync(f, { force: true }); } catch {}
   }

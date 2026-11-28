@@ -2,6 +2,9 @@ node_modules/
 .data/
 .env
 .env.*
+!.env.example
+.coverage-tmp/
+coverage/
 .dev.vars
 .dev.vars.*
 .wrangler/
@@ -14,6 +17,8 @@ node_modules/
 *.db-shm
 *.db-wal
 *.log
+*.pem
+*.key
 .DS_Store
 Thumbs.db
 .vscode/

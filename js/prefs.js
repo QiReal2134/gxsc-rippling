@@ -48,7 +48,7 @@
     if (!raw) return null;
     try {
       const v = JSON.parse(raw);
-      if (v && typeof v === 'object') return v;
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v;
     } catch {
       /* 忽略损坏快照 */
     }
@@ -182,9 +182,20 @@
   /* ---------- 轻量统一 API 与会话状态（支持离线 file:// 优雅降级） ---------- */
   let authSubs = [];
   let authSeq = 0;
+  let bootstrapInflight = null;
+  function detectSaveData() {
+    try {
+      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (!conn) return false;
+      return conn.saveData === true || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g';
+    } catch {
+      return false;
+    }
+  }
   const state = {
     online: location.protocol === 'http:' || location.protocol === 'https:',
     ready: false,
+    demoMode: snap?.demoMode === true,
     config: snap?.config || null,
     user: snap?.session?.user || null,
     permissions: snap?.permissions || '0'
@@ -208,12 +219,15 @@
     }
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 12000);
+    const reqOpts = opts || {};
+    const method = String(reqOpts.method || 'GET').toUpperCase();
+    const defaultCache = (method === 'GET' || method === 'HEAD') ? 'default' : 'no-store';
     try {
       const res = await fetch(url, {
         credentials: 'same-origin',
-        cache: 'no-store',
+        cache: reqOpts.cache || defaultCache,
         signal: ctrl.signal,
-        ...(opts || {})
+        ...reqOpts
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.success === false) {
@@ -239,9 +253,11 @@
 
   const Api = {
     get state() { return state; },
+    get demoMode() { return state.demoMode; },
     get user() { return state.user; },
     get config() { return state.config; },
     get isOnline() { return state.online; },
+    get isSaveData() { return detectSaveData(); },
     hasPermBit(bitIndex) {
       try {
         const p = BigInt(state.permissions || '0');
@@ -268,39 +284,69 @@
         body: JSON.stringify(body || {})
       });
     },
+    patch(url, body) {
+      return requestJson(url, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {})
+      });
+    },
+    delete(url, body) {
+      const opts = { method: 'DELETE' };
+      if (body !== undefined) {
+        opts.headers = { 'Content-Type': 'application/json' };
+        opts.body = JSON.stringify(body);
+      }
+      return requestJson(url, opts);
+    },
+    request(url, opts) {
+      const nextOpts = { ...(opts || {}) };
+      if (nextOpts.body && typeof nextOpts.body === 'object' && !(nextOpts.body instanceof FormData)) {
+        nextOpts.headers = { 'Content-Type': 'application/json', ...(nextOpts.headers || {}) };
+        nextOpts.body = JSON.stringify(nextOpts.body);
+      }
+      return requestJson(url, nextOpts);
+    },
     async bootstrap() {
       if (!state.online) {
         state.ready = true;
         emitAuth();
         return state;
       }
+      if (bootstrapInflight) return bootstrapInflight;
       const reqAuthSeq = authSeq;
-      try {
-        const boot = await requestJson('/api/bootstrap', { method: 'GET' });
-        state.ready = true;
-        state.bootstrapError = null;
-        state.config = boot.config || null;
-        if (boot.config?.siteTheme) {
-          Prefs.applySiteTheme(boot.config.siteTheme);
+      bootstrapInflight = (async () => {
+        try {
+          const boot = await requestJson('/api/bootstrap', { method: 'GET', cache: 'no-store' });
+          state.ready = true;
+          state.bootstrapError = null;
+          state.demoMode = boot.demoMode === true;
+          state.config = boot.config || null;
+          if (boot.config?.siteTheme) {
+            Prefs.applySiteTheme(boot.config.siteTheme);
+          }
+          /* 若在请求期间已发生登录/登出，不覆盖较新的会话状态 */
+          if (reqAuthSeq === authSeq) {
+            state.user = boot.session?.user || null;
+            state.permissions = boot.permissions || '0';
+            write(BOOTSTRAP_KEY, JSON.stringify(boot));
+          } else {
+            const merged = readBootstrapSnap() || { initialized: boot.initialized };
+            merged.config = state.config;
+            merged.session = state.user ? { user: state.user } : null;
+            merged.permissions = state.permissions;
+            write(BOOTSTRAP_KEY, JSON.stringify(merged));
+          }
+        } catch (e) {
+          state.bootstrapError = e?.message || 'NETWORK_ERROR';
+          state.ready = true;
+        } finally {
+          bootstrapInflight = null;
         }
-        /* 若在请求期间已发生登录/登出，不覆盖较新的会话状态 */
-        if (reqAuthSeq === authSeq) {
-          state.user = boot.session?.user || null;
-          state.permissions = boot.permissions || '0';
-          write(BOOTSTRAP_KEY, JSON.stringify(boot));
-        } else {
-          const merged = readBootstrapSnap() || { initialized: boot.initialized };
-          merged.config = state.config;
-          merged.session = state.user ? { user: state.user } : null;
-          merged.permissions = state.permissions;
-          write(BOOTSTRAP_KEY, JSON.stringify(merged));
-        }
-      } catch (e) {
-        state.bootstrapError = e?.message || 'NETWORK_ERROR';
-        state.ready = true;
-      }
-      emitAuth();
-      return state;
+        emitAuth();
+        return state;
+      })();
+      return bootstrapInflight;
     },
     setAuthUser(user) {
       authSeq += 1;
@@ -342,6 +388,21 @@
   /* 跨标签页同步主题、动效与登录/登出状态 */
   window.addEventListener('storage', (e) => {
     if (!e) return;
+    if (e.storageArea && e.storageArea !== localStorage) return;
+    if (e.key === null) {
+      localTheme = null;
+      themeMode = siteTheme || DEFAULT_THEME;
+      applyTheme(themeMode);
+      localMotion = null;
+      motionMode = 'system';
+      applyMotion(motionMode);
+      authSeq += 1;
+      state.user = null;
+      state.permissions = '0';
+      emit();
+      emitAuth();
+      return;
+    }
     if (e.key === THEME_KEY) {
       localTheme = normalizeTheme(e.newValue);
       themeMode = localTheme?.mode || siteTheme || DEFAULT_THEME;
@@ -370,22 +431,28 @@
   let toastTextEl = null;
   let toastCloseEl = null;
   let toastTimer = null;
+  let toastHideTimer = null;
   function hideToast() {
     if (!toastEl) return;
     clearTimeout(toastTimer);
+    clearTimeout(toastHideTimer);
     toastEl.style.opacity = '0';
-    if (toastTextEl) toastTextEl.textContent = '';
-    if (typeof toastEl.hidePopover === 'function') {
-      try {
-        toastEl.hidePopover();
-      } catch {
-        /* 已关闭时忽略 */
+    toastHideTimer = setTimeout(() => {
+      if (!toastEl) return;
+      if (toastTextEl) toastTextEl.textContent = '';
+      if (typeof toastEl.hidePopover === 'function') {
+        try {
+          toastEl.hidePopover();
+        } catch {
+          /* 已关闭时忽略 */
+        }
       }
-    }
+    }, 160);
   }
   window.Toast = {
     show(msg, type) {
       if (!msg || !document.body) return;
+      clearTimeout(toastHideTimer);
       const isErr = type === 'error';
       const isMobile = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
       if (!toastEl) {
@@ -446,13 +513,13 @@
   };
 
   document.addEventListener('click', (e) => {
-    const btn = e.target.closest ? e.target.closest('.theme-btn') : null;
+    const btn = e.target instanceof Element ? e.target.closest('.theme-btn') : null;
     if (btn) Prefs.toggleTheme();
   });
 
   document.addEventListener('DOMContentLoaded', () => {
     syncThemeButtons();
-    Api.bootstrap();
+    Api.bootstrap().catch(() => {});
   });
   Prefs.subscribe(syncThemeButtons);
 

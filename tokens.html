@@ -7,7 +7,6 @@
 <title>设计规范 · ColorBrush 1—7 墨色梯度</title>
 <script src="js/prefs.js"></script>
 <link rel="stylesheet" href="ds.css">
-<link rel="stylesheet" href="components/avatar.css">
 <style>
   .topbar{
     position:sticky; top:0; z-index:15;
@@ -239,7 +238,7 @@
   <div class="hero">
     <div>
       <h1>墨色样张 · ColorBrush 1—7</h1>
-      <p class="hero-sub">全站墨色与表面均锁定在暖石色相 hsl(40)：亮色 1→7 渐浅、暗色 1→7 渐暗；对比度差近 1 拉开、近 7 收紧，点按任意色阶或色卡可复制 CSS 变量。</p>
+      <p class="hero-sub">全站墨色采用中性灰阶（亮色画布 #F2F3F5、暗色画布 #181819），亮色 1→7 渐浅、暗色 1→7 渐暗；点按任意色阶或色卡可复制 CSS 变量。</p>
     </div>
     <span class="copy-toast" id="copyToast" role="status" aria-live="polite">已复制变量</span>
   </div>
@@ -344,12 +343,12 @@
       <div class="chips-box">
         <div>
           <h2 class="sec-title">天青蓝品牌色 Token</h2>
-          <p class="sec-sub">全站主交互使用高对比天青蓝（白字 ≥ 4.55:1），色值实时从 ds.css 读取</p>
+          <p class="sec-sub">全站主交互使用高对比天青蓝（白字 4.60:1），色值实时从 ds.css 读取</p>
         </div>
         <div class="chips">
           <button class="chip" type="button" data-var="--ds-color-brand" data-copy="var(--ds-color-brand)">
             <i class="dot" style="background:var(--ds-color-brand)"></i>
-            <span class="chip-info"><b>brand</b><span class="chip-hex">#0E7FC0</span></span>
+            <span class="chip-info"><b>brand</b><span class="chip-hex">#0C7BB8</span></span>
           </button>
           <button class="chip" type="button" data-var="--ds-color-brand-hover" data-copy="var(--ds-color-brand-hover)">
             <i class="dot" style="background:var(--ds-color-brand-hover)"></i>
@@ -382,8 +381,8 @@
         <ol>
           <li><b>方向一致</b>：亮色 1→7 明度递增、对比递减；暗色 1→7 明度递减、对比递减，始终朝画布底色退让。</li>
           <li><b>层差非线性</b>：近 1 拉开（Δ6.0 / Δ4.6），近 7 收紧（Δ0.6 / Δ0.4），主次分明而不琐碎。</li>
-          <li><b>色相统一</b>：墨色与亮/暗卡片表面、边框全部锁在 hsl(40) 暖石色相，杜绝暗色表面泛冷蓝。</li>
-          <li><b>扁平架构</b>：全站内容卡片与列表靠 1px 暖色边框、表面明度阶差与同心圆角（20/16/12/8px）分层，仅弹窗与悬浮按钮保留克制浮层阴影。</li>
+          <li><b>色相统一</b>：中性灰阶与亮/暗卡片表面统一：亮色 #F2F3F5 浅冷灰画布搭配 #FFFFFF 纯白卡片，暗色 #181819 / #232324 炭灰表面。</li>
+          <li><b>扁平架构</b>：全站内容卡片与列表靠 1px 边框、表面明度阶差与同心圆角（10/8/6/4px）分层，仅弹窗与悬浮按钮保留克制浮层阴影。</li>
           <li><b>可读性红线</b>：可读正文不低于 Ink 3（亮 5.81:1 / 暗 9.06:1），焦点框对比度 ≥ 5.93:1。</li>
         </ol>
       </div>
@@ -395,13 +394,13 @@
             <tr><td><code>--ds-color-text</code></td><td>Ink 1</td><td>页面大标题、卡片标题、核心指标数值</td></tr>
             <tr><td><code>--ds-color-text-2</code></td><td>Ink 2</td><td>正文段落、表单标签、次级按钮文字</td></tr>
             <tr><td><code>--ds-color-text-3</code></td><td>Ink 3</td><td>副标题、导航图标、表头与辅助说明</td></tr>
-            <tr><td><code>--ds-color-brand-text</code></td><td>#8A5A00 / #FDE047</td><td>文字链接、焦点描边（唯一非墨色前景）</td></tr>
+            <tr><td><code>--ds-color-brand-text</code></td><td>#006CA6 / #4CC0F5</td><td>文字链接、焦点描边（唯一非墨色前景）</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <p class="col-12 foot ds-num">亮色数值在前、暗色数值在后；对比度按各主题画布底色（#F9F8F8 / #0A0A0A）实测计算。</p>
+    <p class="col-12 foot ds-num">亮色数值在前、暗色数值在后；对比度按各主题画布底色（#F2F3F5 / #181819）实测计算。</p>
   </div>
 </main>
 

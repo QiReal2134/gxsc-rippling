@@ -48,14 +48,15 @@ score = like × w_like
 3. **权重作用在相对量上**。`like` 从 1 调到 2，只有当某个内容本来就有很多赞时
    才看得出顺序变化；内容都很新、赞都很接近时，顺序不会变。
 
-调参想看效果，最直接的办法是跑一遍断言：
+调参想看效果，最直接的办法是跑一遍全栈自动化验收：
 
 ```bash
-node scripts/test-recommend.mjs http://127.0.0.1:8788   # 或线上地址
+npm test
+# 或直接运行：
+node scripts/verify-fullstack.mjs
 ```
 
-它会临时把权重改成极端值，检查分数真的跟着变（全 0 → 分数归零、只给时间 →
-按时间倒序、只给随机 → 分数散开、投票基础分 50 → 投票排第一），最后把配置改回去。
+也可以在本地启动服务（`npm start`）后，在管理后台 `admin.html` 的站点配置中调整权重和类型基础分，再请求 `/api/recommend` 验证排序与分数变化。
 
 ## 分页
 
@@ -67,8 +68,8 @@ node scripts/test-recommend.mjs http://127.0.0.1:8788   # 或线上地址
 
 ## 代码在哪
 
-- 打分与排序：`src/db/recommend.ts`（`listRecommendations`）
-- 权重/基础分的读取与兜底：同文件的 `normalizeWeights` / `normalizeTypeBonus`
-- 配置存储：D1 `site_config`（key = `site_config`）中的 `recommendWeights` /
+- 打分与排序：`src/db/recommend.js`（`listRecommendations`）
+- 权重/基础分的读取与兜底：`src/db/config.js`（`getSiteConfigRow` / `normalizeSiteConfig`）
+- 配置存储：D1/SQLite `site_config`（key = `site_config`）中的 `recommendWeights` /
   `recommendTypeBonus`，没有就用内置默认值
-- 管理面板：`src/frontend/src/components/admin/AdminConfigPanel.vue`
+- 管理面板：`admin.html`（站点配置面板）

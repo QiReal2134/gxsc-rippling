@@ -5,11 +5,14 @@
   "type": "module",
   "description": "校园论坛 Rippling 全栈实现（Node 24 SQLite 本地服务 + Cloudflare Worker / D1 兼容架构）",
   "scripts": {
-    "dev": "node server.mjs",
-    "start": "node server.mjs",
+    "dev": "node --env-file-if-exists=.env server.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "check": "node scripts/check.mjs",
-    "test": "node scripts/verify-fullstack.mjs"
+    "test:unit": "node --test test/unit/*.test.mjs",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"server.mjs\" --test-coverage-include=\"src/**/*.js\" --test-coverage-include=\"js/**/*.js\" test/unit/*.test.mjs",
+    "test": "node scripts/verify-fullstack.mjs",
+    "test:cdn": "node scripts/verify-cdn.mjs"
   },
   "engines": {
     "node": ">=22.5.0"

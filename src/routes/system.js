@@ -3,24 +3,13 @@
    ========================================================================== */
 
 import { ALL_PERMISSIONS, computeNameColor } from '../shared/permissions.js';
-import { hashPassword, randomId } from '../shared/crypto.js';
+import { hashPassword, randomId, safeTokenEqual } from '../shared/crypto.js';
 import { MAX_PASSWORD_LEN, checkAuthRateLimit, fail, json, ok, readBody } from '../shared/http.js';
 import { getSiteConfigRow, saveSiteConfig } from '../db/config.js';
 import { ensureDefaultBlocks } from '../db/seed.js';
 import { normalizeStudentEmail } from '../middleware/auth.js';
 import { invalidateLoginWallCache } from '../middleware/loginWall.js';
 import { purgeApiCache } from '../middleware/cache.js';
-
-function safeTokenEqual(a, b) {
-  const s1 = String(a || '');
-  const s2 = String(b || '');
-  if (!s1 || s1.length !== s2.length) return false;
-  let diff = 0;
-  for (let i = 0; i < s1.length; i += 1) {
-    diff |= s1.charCodeAt(i) ^ s2.charCodeAt(i);
-  }
-  return diff === 0;
-}
 
 export async function handleSystemRoutes(ctx) {
   const { db, env, request, path, method, user, session } = ctx;
@@ -35,7 +24,7 @@ export async function handleSystemRoutes(ctx) {
   }
 
   if (path === '/api/setup/initialize' && method === 'POST') {
-    if (!checkAuthRateLimit(request, 'setup')) {
+    if (!checkAuthRateLimit(request, 'setup', undefined, env)) {
       return fail('RATE_LIMITED', '初始化请求过于频繁，请稍后再试', 429);
     }
     const current = await getSiteConfigRow(db);
@@ -43,9 +32,17 @@ export async function handleSystemRoutes(ctx) {
 
     const body = await readBody(request);
     const expectedSetupToken = String(env?.SETUP_TOKEN || '').trim();
+    const reqHostname = new URL(request.url).hostname.toLowerCase();
+    const isLocalHost = reqHostname === 'localhost' || reqHostname === '127.0.0.1';
+    const allowTokenless =
+      env?.NODE_ENV !== 'production' &&
+      (env?.ALLOW_LOCAL_SETUP === 'true' || isLocalHost);
+    if (!expectedSetupToken && !allowTokenless) {
+      return fail('SETUP_TOKEN_REQUIRED', '未配置 SETUP_TOKEN，已禁用免令牌初始化', 403);
+    }
     if (expectedSetupToken) {
       const provided = String(request.headers.get('x-setup-token') || body.setupToken || '').trim();
-      if (!safeTokenEqual(provided, expectedSetupToken)) {
+      if (!(await safeTokenEqual(provided, expectedSetupToken))) {
         return fail('FORBIDDEN', '初始化令牌无效或缺失', 403);
       }
     }
@@ -109,7 +106,7 @@ export async function handleSystemRoutes(ctx) {
       );
 
       invalidateLoginWallCache();
-      purgeApiCache();
+      purgeApiCache({ ctx: ctx.ctx });
       return ok({ initialized: true, config: saved.config });
     } catch (initErr) {
       try {
@@ -138,6 +135,7 @@ export async function handleSystemRoutes(ctx) {
     const { initialized, config, updatedAt } = await getSiteConfigRow(db);
     return json({
       initialized,
+      demoMode: env?.AUTO_SEED === 'true' && env?.NODE_ENV !== 'production',
       config: { ...config, updatedAt },
       session: session ? { id: session.id, expiresAt: session.expiresAt, user } : null,
       permissions: user ? user.permissions : '0'

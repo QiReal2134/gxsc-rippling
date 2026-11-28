@@ -1,0 +1,44 @@
+name: PR Review & Verification
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check sensitive files & placeholder IDs
+        run: |
+          set -euo pipefail
+          sensitive=$(git ls-files | grep -E '(^\.env($|\.)|^\.dev\.vars($|\.)|\.(pem|key|sqlite|sqlite-shm|sqlite-wal|db|db-shm|db-wal)$)' | grep -v '^\.env\.example$' || true)
+          if [ -n "$sensitive" ]; then
+            echo "::error::Tracked sensitive or local database files detected:"
+            echo "$sensitive"
+            exit 1
+          fi
+          if grep -q '00000000-0000-0000-0000-000000000000' wrangler.worker.jsonc; then
+            echo "::warning::wrangler.worker.jsonc still contains placeholder D1 database_id (00000000-0000-0000-0000-000000000000)."
+          fi
+
+      - name: Run static syntax & hygiene check
+        run: npm run check
+
+      - name: Run unit tests
+        run: npm run test:unit
+
+      - name: Run fullstack integration tests
+        run: npm test
+
+      - name: Run CDN verification tests
+        run: npm run test:cdn

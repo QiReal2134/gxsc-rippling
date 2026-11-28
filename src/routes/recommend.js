@@ -20,7 +20,8 @@ export async function handleRecommendRoutes(ctx) {
   }
 
   if (path === '/api/recommend/pin' && method === 'POST') {
-    if (!user || !hasPerm(user.permissions, PERM.PIN_POST)) {
+    if (!user) return fail('UNAUTHORIZED', '请先登录', 401);
+    if (!hasPerm(user.permissions, PERM.PIN_POST)) {
       return fail('FORBIDDEN', '无置顶权限', 403);
     }
     const body = await readBody(request);
@@ -47,14 +48,17 @@ export async function handleRecommendRoutes(ctx) {
       expIso = new Date(ts).toISOString();
     }
 
+    const nowIso = new Date().toISOString();
     const target =
       targetType === 'timeline'
         ? await db.prepare("SELECT id FROM timeline WHERE id = ? AND status = 'approved' AND is_archived = 0").bind(targetId).first()
-        : await db.prepare('SELECT id FROM vote WHERE id = ? AND is_deleted = 0 AND is_archived = 0').bind(targetId).first();
+        : await db
+            .prepare('SELECT id FROM vote WHERE id = ? AND is_deleted = 0 AND is_archived = 0 AND (expires_at IS NULL OR expires_at > ?)')
+            .bind(targetId, nowIso)
+            .first();
 
     if (!target) return fail('NOT_FOUND', '置顶目标不存在或不可置顶', 404);
 
-    const nowIso = new Date().toISOString();
     const exists = await db
       .prepare('SELECT id FROM pinned_item WHERE target_type = ? AND target_id = ? AND (expires_at IS NULL OR expires_at > ?)')
       .bind(targetType, targetId, nowIso)
@@ -74,24 +78,32 @@ export async function handleRecommendRoutes(ctx) {
       .run();
 
     await writeAudit(db, user, 'pin_item', targetType, targetId, `置顶 ${targetType}:${targetId}`);
-    purgeApiCache();
+    purgeApiCache({ ctx: ctx.ctx });
     return ok({ pinned: true, targetType, targetId, expiresAt: expIso });
   }
 
   if (path === '/api/recommend/pin' && method === 'DELETE') {
-    if (!user || !hasPerm(user.permissions, PERM.PIN_POST)) {
+    if (!user) return fail('UNAUTHORIZED', '请先登录', 401);
+    if (!hasPerm(user.permissions, PERM.PIN_POST)) {
       return fail('FORBIDDEN', '无置顶权限', 403);
     }
-    const targetType = url.searchParams.get('targetType');
-    const targetId = url.searchParams.get('targetId');
+    const targetType = String(url.searchParams.get('targetType') || '').trim();
+    const targetId = String(url.searchParams.get('targetId') || '').trim();
     if (!targetType || !targetId) return fail('INVALID_INPUT', '缺少 targetType 或 targetId', 400);
-
-    await db.prepare('DELETE FROM pinned_item WHERE target_type = ? AND target_id = ?').bind(targetType, targetId).run();
-    if (targetType === 'post') {
-      await db.prepare('UPDATE post SET is_pinned = 0 WHERE id = ?').bind(targetId).run();
+    if (targetType !== 'post' && targetType !== 'timeline' && targetType !== 'vote') {
+      return fail('INVALID_TYPE', 'targetType 仅支持 post、timeline 或 vote', 400);
     }
-    await writeAudit(db, user, 'unpin_item', targetType, targetId, `取消置顶 ${targetType}:${targetId}`);
-    purgeApiCache();
+
+    const delRes = await db.prepare('DELETE FROM pinned_item WHERE target_type = ? AND target_id = ?').bind(targetType, targetId).run();
+    let changed = Number(delRes.meta?.changes || 0) > 0;
+    if (targetType === 'post') {
+      const postUpd = await db.prepare('UPDATE post SET is_pinned = 0 WHERE id = ? AND is_pinned = 1').bind(targetId).run();
+      if (Number(postUpd.meta?.changes || 0) > 0) changed = true;
+    }
+    if (changed) {
+      await writeAudit(db, user, 'unpin_item', targetType, targetId, `取消置顶 ${targetType}:${targetId}`);
+      purgeApiCache({ ctx: ctx.ctx });
+    }
     return ok({ pinned: false });
   }
 

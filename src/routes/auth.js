@@ -3,7 +3,7 @@
    ========================================================================== */
 
 import { DEFAULT_USER_PERMISSIONS, computeNameColor } from '../shared/permissions.js';
-import { hashPassword, randomId, randomToken, verifyPassword } from '../shared/crypto.js';
+import { hashPassword, randomId, randomToken, safeTokenEqual, verifyPassword } from '../shared/crypto.js';
 import {
   MAX_PASSWORD_LEN,
   checkAccountLockout,
@@ -20,11 +20,19 @@ import {
 } from '../shared/http.js';
 import { getSiteConfigRow } from '../db/config.js';
 import {
+  SESSION_COOKIE,
   clearSessionCookie,
   hashSessionToken,
   makeSessionCookie,
   normalizeStudentEmail
 } from '../middleware/auth.js';
+
+function buildSessionCookie(sessToken, maxAge, secureCookie, remember) {
+  if (remember === false) {
+    return `${SESSION_COOKIE}=${encodeURIComponent(sessToken)}; Path=/; HttpOnly; SameSite=Lax${secureCookie ? '; Secure' : ''}`;
+  }
+  return makeSessionCookie(sessToken, maxAge, secureCookie);
+}
 
 const DUMMY_PASSWORD_HASH =
   'pbkdf2$100000$000102030405060708090a0b0c0d0e0f$000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
@@ -39,7 +47,7 @@ export async function handleAuthRoutes(ctx) {
   }
 
   if (path === '/api/auth/login' && method === 'POST') {
-    if (!checkAuthRateLimit(request, 'login', 60)) {
+    if (!checkAuthRateLimit(request, 'login', 60, env)) {
       return fail('RATE_LIMITED', '登录尝试过于频繁，请稍后再试', 429);
     }
     const body = await readBody(request);
@@ -49,36 +57,47 @@ export async function handleAuthRoutes(ctx) {
       return fail('INVALID_CREDENTIALS', '请输入有效的学号/工号与密码', 400);
     }
 
-    if (!checkAccountLockout('login', rawAcc)) {
+    /* 邮箱按 email 精确匹配避免前缀碰撞；纯学号按 student_id 匹配；演示模式兼容 admin 别名 */
+    const normalized = normalizeStudentEmail(rawAcc);
+    const isDemoAdminAlias =
+      env.AUTO_SEED === 'true' &&
+      env.NODE_ENV !== 'production' &&
+      rawAcc.toLowerCase() === 'admin';
+    const lockKey = isDemoAdminAlias
+      ? '20240001'
+      : (normalized.valid ? normalized.studentId : rawAcc.toLowerCase());
+
+    if (!checkAccountLockout('login', lockKey)) {
       return fail('RATE_LIMITED', '该账号登录失败次数过多，请稍后再试', 429);
     }
 
-    /* 邮箱按 email 精确匹配避免前缀碰撞；纯学号按 student_id 匹配；演示模式兼容 admin 别名 */
-    const normalized = normalizeStudentEmail(rawAcc);
     let row = null;
     if (normalized.valid) {
       row = normalized.isEmail
         ? await db.prepare('SELECT * FROM user WHERE email = ?').bind(normalized.email).first()
         : await db.prepare('SELECT * FROM user WHERE student_id = ?').bind(normalized.studentId).first();
     }
-    if (!row && env.AUTO_SEED !== 'false' && rawAcc.toLowerCase() === 'admin') {
+    if (!row && isDemoAdminAlias) {
       row = await db
         .prepare("SELECT * FROM user WHERE student_id = '20240001' AND role = 'super_admin'")
         .first();
     }
 
-    const pwdOk = row
-      ? await verifyPassword(password, row.password_hash)
-      : (await verifyPassword(password, DUMMY_PASSWORD_HASH), false);
+    let pwdOk = false;
+    if (row) {
+      pwdOk = await verifyPassword(password, row.password_hash);
+    } else {
+      await verifyPassword(password, DUMMY_PASSWORD_HASH);
+    }
     if (!row || !pwdOk) {
-      recordAuthFailure('login', rawAcc);
+      recordAuthFailure('login', lockKey);
       return fail('INVALID_CREDENTIALS', '账号或密码不正确，请核对后重试', 401);
     }
     if (row.is_banned === 1) {
       return fail('USER_BANNED', '该账号已被限制登录', 403);
     }
 
-    clearAuthFailure('login', rawAcc);
+    clearAuthFailure('login', lockKey);
     await cleanupExpiredSessions(db);
 
     const sessToken = randomToken();
@@ -97,7 +116,7 @@ export async function handleAuthRoutes(ctx) {
           randomId('sess'),
           sessTokenHash,
           row.id,
-          getClientIp(request),
+          getClientIp(request, env),
           (request.headers.get('user-agent') || '').slice(0, 180),
           expiresAt,
           now.toISOString()
@@ -127,12 +146,12 @@ export async function handleAuthRoutes(ctx) {
 
     return ok(
       { user: authUser, expiresAt },
-      { 'Set-Cookie': makeSessionCookie(sessToken, maxAge, secureCookie) }
+      { 'Set-Cookie': buildSessionCookie(sessToken, maxAge, secureCookie, body.remember) }
     );
   }
 
   if (path === '/api/auth/register' && method === 'POST') {
-    if (!checkAuthRateLimit(request, 'register')) {
+    if (!checkAuthRateLimit(request, 'register', undefined, env)) {
       return fail('RATE_LIMITED', '注册请求过于频繁，请稍后再试', 429);
     }
     const body = await readBody(request);
@@ -148,7 +167,7 @@ export async function handleAuthRoutes(ctx) {
 
     if (env.REGISTER_INVITE_CODE) {
       const invite = String(body.inviteCode || '').trim();
-      if (invite !== String(env.REGISTER_INVITE_CODE).trim()) {
+      if (!(await safeTokenEqual(invite, String(env.REGISTER_INVITE_CODE).trim()))) {
         return fail('INVALID_INVITE_CODE', '注册邀请码无效或缺失', 403);
       }
     }
@@ -214,7 +233,7 @@ export async function handleAuthRoutes(ctx) {
             randomId('sess'),
             sessTokenHash,
             uid,
-            getClientIp(request),
+            getClientIp(request, env),
             (request.headers.get('user-agent') || '').slice(0, 180),
             expiresAt,
             nowIso
@@ -243,14 +262,17 @@ export async function handleAuthRoutes(ctx) {
 
     return ok(
       { user: authUser, expiresAt },
-      { 'Set-Cookie': makeSessionCookie(sessToken, maxAge, secureCookie) }
+      { 'Set-Cookie': buildSessionCookie(sessToken, maxAge, secureCookie, body.remember) }
     );
   }
 
   if (path === '/api/auth/password' && method === 'POST') {
     if (!user) return fail('UNAUTHORIZED', '请先登录后再修改密码', 401);
-    if (!checkAuthRateLimit(request, 'password', 20)) {
+    if (!checkAuthRateLimit(request, 'password', 20, env)) {
       return fail('RATE_LIMITED', '修改密码请求过于频繁，请稍后再试', 429);
+    }
+    if (!checkAccountLockout('password', user.id)) {
+      return fail('RATE_LIMITED', '修改密码失败次数过多，请稍后再试', 429);
     }
     const body = await readBody(request);
     const oldPassword = String(body.oldPassword ?? body.currentPassword ?? '');
@@ -267,22 +289,41 @@ export async function handleAuthRoutes(ctx) {
 
     const row = await db.prepare('SELECT id, password_hash FROM user WHERE id = ?').bind(user.id).first();
     if (!row || !(await verifyPassword(oldPassword, row.password_hash))) {
+      recordAuthFailure('password', user.id);
       return fail('INVALID_PASSWORD', '当前密码不正确', 401);
     }
+    clearAuthFailure('password', user.id);
 
     const nextHash = await hashPassword(newPassword);
-    const nowIso = new Date().toISOString();
-    const stmts = [
-      db.prepare('UPDATE user SET password_hash = ?, updated_at = ? WHERE id = ?').bind(nextHash, nowIso, user.id)
-    ];
-    if (session && session.id) {
-      stmts.push(db.prepare('DELETE FROM session WHERE user_id = ? AND id != ?').bind(user.id, session.id));
-    } else {
-      stmts.push(db.prepare('DELETE FROM session WHERE user_id = ?').bind(user.id));
-    }
-    await db.batch(stmts);
-    await writeAudit(db, user, 'change_password', 'user', user.id, '用户修改登录密码并吊销其他设备会话');
-    return ok({ changed: true });
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const nextToken = randomToken();
+    const nextTokenHash = await hashSessionToken(nextToken);
+    const maxAge = 14 * 86400;
+    const expiresAt = new Date(now.getTime() + maxAge * 1000).toISOString();
+    await db.batch([
+      db.prepare('UPDATE user SET password_hash = ?, updated_at = ? WHERE id = ?').bind(nextHash, nowIso, user.id),
+      db.prepare('DELETE FROM session WHERE user_id = ?').bind(user.id),
+      db
+        .prepare(
+          `INSERT INTO session (id, token, user_id, ip_address, user_agent, expires_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          randomId('sess'),
+          nextTokenHash,
+          user.id,
+          getClientIp(request, env),
+          (request.headers.get('user-agent') || '').slice(0, 180),
+          expiresAt,
+          nowIso
+        )
+    ]);
+    await writeAudit(db, user, 'change_password', 'user', user.id, '用户修改登录密码并轮换会话令牌');
+    return ok(
+      { changed: true, expiresAt },
+      { 'Set-Cookie': makeSessionCookie(nextToken, maxAge, secureCookie) }
+    );
   }
 
   if (path === '/api/auth/logout' && method === 'POST') {

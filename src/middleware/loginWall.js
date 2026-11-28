@@ -7,6 +7,8 @@
    ========================================================================== */
 
 import { getSiteConfigRow } from '../db/config.js';
+import { fail } from '../shared/http.js';
+import { PERM, hasPerm } from '../shared/permissions.js';
 
 const WALL_TTL_MS = 10_000;
 let wallCache = { expiresAt: 0, mode: 'none', initialized: true };
@@ -37,16 +39,22 @@ const ALWAYS_ALLOW_EXACT = new Set([
 ]);
 
 export async function checkLoginWall(db, request, user) {
-  if (user) return null; // 已登录直接放行
-
   const url = new URL(request.url);
   const path = url.pathname;
 
   if (
     path.startsWith('/api/auth/') ||
-    path.startsWith('/api/image') ||
+    path === '/api/image' ||
+    path.startsWith('/api/image/') ||
     ALWAYS_ALLOW_EXACT.has(path)
   ) {
+    return null;
+  }
+
+  if (user) {
+    if (!hasPerm(user.permissions, PERM.ENTER_SITE)) {
+      return fail('FORBIDDEN', '当前账号无权访问社区', 403);
+    }
     return null;
   }
 
@@ -58,16 +66,8 @@ export async function checkLoginWall(db, request, user) {
     if (path === '/api/post/comments') return null;
     if (path === '/api/user/profile') return null;
     if (path === '/api/block' && (url.searchParams.get('id') || url.searchParams.get('slug'))) return null;
+    if (path === '/api/chat/rooms' || path === '/api/chat/messages') return null;
   }
 
-  return new Response(
-    JSON.stringify({
-      success: false,
-      error: { code: 'UNAUTHORIZED', message: '当前社区访问受限，请先登录校园账号', loginWall: mode }
-    }),
-    {
-      status: 401,
-      headers: { 'Content-Type': 'application/json; charset=utf-8' }
-    }
-  );
+  return fail('UNAUTHORIZED', '当前社区访问受限，请先登录校园账号', 401);
 }

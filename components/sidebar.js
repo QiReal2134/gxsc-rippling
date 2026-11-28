@@ -5,6 +5,7 @@
   'use strict';
 
   if (!window.Vue) return;
+  if (window.SidebarNav) return;
 
   const ICONS = {
     dashboard:
@@ -105,15 +106,68 @@
     desktopMedia.addEventListener('change', onBreakpointChange);
   }
 
+  let lastDrawerTrigger = null;
+  let drawerNavEl = null;
+
+  if (window.Vue.watch) {
+    window.Vue.watch(() => store.drawer, (open) => {
+      if (open) {
+        const active = document.activeElement;
+        const navEl = drawerNavEl || document.querySelector('nav.sb');
+        if (active && (!navEl || !navEl.contains(active))) {
+          lastDrawerTrigger = active;
+        }
+        const focusFirst = () => {
+          const el = drawerNavEl || document.querySelector('nav.sb');
+          if (!el) return;
+          const target = el.querySelector('.sb-close, a[href], button:not([disabled])');
+          if (target && typeof target.focus === 'function') target.focus();
+        };
+        if (window.Vue.nextTick) window.Vue.nextTick(focusFirst);
+        else focusFirst();
+      } else if (lastDrawerTrigger) {
+        const trigger = lastDrawerTrigger;
+        lastDrawerTrigger = null;
+        if (typeof trigger.focus === 'function') trigger.focus();
+      }
+    });
+  }
+
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && store.drawer) {
+    if (!store.drawer) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
       store.drawer = false;
+      return;
+    }
+    if (e.key === 'Tab') {
+      const navEl = drawerNavEl || document.querySelector('nav.sb');
+      if (!navEl) return;
+      const focusables = Array.from(navEl.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || !navEl.contains(document.activeElement)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !navEl.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
     }
   });
 
   const SidebarNav = {
     name: 'SidebarNav',
     setup() {
+      const navRef = window.Vue.ref ? window.Vue.ref(null) : null;
+      if (window.Vue.onMounted && navRef) {
+        window.Vue.onMounted(() => { drawerNavEl = navRef.value; });
+      }
       function select(item) {
         store.active = item.id;
         store.drawer = false;
@@ -147,6 +201,7 @@
         store.expanded = false;
       }
       return {
+        navRef,
         store,
         icons: ICONS,
         nav: NAV,
@@ -161,7 +216,7 @@
       };
     },
     template: `
-      <nav class="sb" :class="{ 'is-expanded': store.expanded, 'is-open': store.drawer }"
+      <nav ref="navRef" class="sb" :class="{ 'is-expanded': store.expanded, 'is-open': store.drawer }"
            :role="store.drawer ? 'dialog' : null" :aria-modal="store.drawer ? 'true' : null"
            @mouseenter="onEnter" @mouseleave="onLeave" @focusin="onFocusIn" @focusout="onFocusOut"
            aria-label="后台导航">

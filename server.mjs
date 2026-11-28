@@ -6,9 +6,40 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { NodeD1Database, applyMigrations } from './src/db/node-d1.js';
 import { handleApiRequest } from './src/app.js';
+import { buildCspHeader, getStaticCachePolicy, resolveCdnConfig } from './src/shared/cdn.js';
+
+const brotliAsync = promisify(zlib.brotliCompress);
+const gzipAsync = promisify(zlib.gzip);
+const COMPRESS_MIN_BYTES = 256;
+const COMPRESSIBLE_RE = /^(text\/|application\/(json|javascript|xml)|image\/svg\+xml)/i;
+
+function negotiateEncoding(req) {
+  const raw = String(req.headers['accept-encoding'] || '').toLowerCase();
+  if (raw.includes('br')) return 'br';
+  if (raw.includes('gzip')) return 'gzip';
+  return '';
+}
+
+async function compressIfBeneficial(buf, contentType, encoding) {
+  if (!encoding || !buf || buf.length < COMPRESS_MIN_BYTES || !COMPRESSIBLE_RE.test(String(contentType || ''))) {
+    return { body: buf, encoding: '' };
+  }
+  try {
+    const out =
+      encoding === 'br'
+        ? await brotliAsync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
+        : await gzipAsync(buf, { level: 6 });
+    if (out.length < buf.length) return { body: out, encoding };
+  } catch {
+    /* 压缩失败时回退原始响应体 */
+  }
+  return { body: buf, encoding: '' };
+}
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB
@@ -25,22 +56,15 @@ const ALLOWED_STATIC_EXTS = new Set(Object.keys(MIME));
 const BLOCKED_PREFIXES = ['/.data', '/.git', '/.agents', '/.workbuddy', '/.wrangler', '/migrations', '/src', '/scripts', '/docs'];
 const BLOCKED_FILES = new Set(['/server.mjs', '/package.json', '/package-lock.json', '/wrangler.worker.jsonc', '/.gitignore', '/.assetsignore', '/.env']);
 
-const BASE_CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
-
-function resolveAutoSeed(options) {
-  if (options.autoSeed !== undefined) return options.autoSeed === false ? 'false' : 'true';
-  if (process.env.AUTO_SEED !== undefined) return process.env.AUTO_SEED === 'false' ? 'false' : 'true';
-  return process.env.NODE_ENV === 'production' ? 'false' : 'true';
-}
-
-function isAllowedHost(host, trustedOrigins, trustProxy) {
+function isAllowedHost(host, trustedOrigins, trustProxy, cdnHosts = []) {
   if (!host || !/^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(host)) return false;
+  const hostLower = host.toLowerCase();
+  if (cdnHosts.includes(hostLower)) return true;
   const envAllowed = String(process.env.ALLOWED_HOSTS || '')
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  if (envAllowed.length) return envAllowed.includes(host.toLowerCase());
+  if (envAllowed.length) return envAllowed.includes(hostLower);
   if (!trustProxy) return true;
   const hostname = host.split(':')[0].toLowerCase();
   if (hostname === '127.0.0.1' || hostname === 'localhost') return true;
@@ -48,11 +72,18 @@ function isAllowedHost(host, trustedOrigins, trustProxy) {
     .split(',')
     .some((origin) => {
       try {
-        return new URL(origin.trim()).host.toLowerCase() === host.toLowerCase();
+        return new URL(origin.trim()).host.toLowerCase() === hostLower;
       } catch {
         return false;
       }
     });
+}
+
+function resolveAutoSeed(options = {}) {
+  if (options.autoSeed !== undefined) return String(options.autoSeed);
+  if (process.env.AUTO_SEED !== undefined) return process.env.AUTO_SEED;
+  const nodeEnv = options.nodeEnv ?? process.env.NODE_ENV;
+  return nodeEnv === 'production' ? 'false' : 'true';
 }
 
 export function createCampusServer(options = {}) {
@@ -60,22 +91,40 @@ export function createCampusServer(options = {}) {
   const db = new NodeD1Database(dbPath);
   applyMigrations(db, path.join(ROOT, 'migrations'));
 
-  const trustProxy = options.trustProxy ?? process.env.TRUST_PROXY === 'true';
-  const trustCfProxy = options.trustCfProxy ?? process.env.TRUST_CF_PROXY === 'true';
+  const cdnEnv = {
+    CDN_PROVIDER: options.cdnProvider ?? process.env.CDN_PROVIDER ?? 'none',
+    CDN_DOMAIN: options.cdnDomain ?? process.env.CDN_DOMAIN ?? process.env.CDN_ORIGINS ?? '',
+    CDN_IP_HEADER: options.cdnIpHeader ?? process.env.CDN_IP_HEADER ?? '',
+    CDN_STATIC_TTL: options.cdnStaticTtl ?? process.env.CDN_STATIC_TTL ?? '',
+    CDN_VENDOR_TTL: options.cdnVendorTtl ?? process.env.CDN_VENDOR_TTL ?? ''
+  };
+  const cdnConfig = resolveCdnConfig(cdnEnv);
+  const cdnTrustedHeaders = new Set(cdnConfig.ipHeaders);
+  const cspHeader = buildCspHeader(cdnConfig.origins);
+
+  const trustProxy = options.trustProxy ?? (
+    process.env.TRUST_PROXY !== undefined
+      ? process.env.TRUST_PROXY === 'true'
+      : cdnConfig.enabled
+  );
+  const trustCfProxy = options.trustCfProxy ?? (process.env.TRUST_CF_PROXY === 'true' || cdnConfig.provider === 'cloudflare');
   const trustedOrigins = options.trustedOrigins || process.env.TRUSTED_ORIGINS || 'http://127.0.0.1:8788,http://localhost:8788';
 
   const env = {
     DB: db,
+    NODE_ENV: options.nodeEnv ?? process.env.NODE_ENV ?? '',
     AUTO_SEED: resolveAutoSeed(options),
     TRUSTED_ORIGINS: trustedOrigins,
     SETUP_TOKEN: options.setupToken ?? process.env.SETUP_TOKEN ?? '',
     REGISTER_INVITE_CODE: options.registerInviteCode ?? process.env.REGISTER_INVITE_CODE ?? '',
-    ALLOWED_EMAIL_DOMAINS: options.allowedEmailDomains ?? process.env.ALLOWED_EMAIL_DOMAINS ?? ''
+    ALLOWED_EMAIL_DOMAINS: options.allowedEmailDomains ?? process.env.ALLOWED_EMAIL_DOMAINS ?? '',
+    IP_RATE_LIMIT: options.ipRateLimit ?? process.env.IP_RATE_LIMIT ?? '',
+    ...cdnEnv
   };
 
   const server = http.createServer(async (req, res) => {
     const hostHeader = String(req.headers.host || '127.0.0.1:8788').trim();
-    if (!isAllowedHost(hostHeader, trustedOrigins, trustProxy)) {
+    if (!isAllowedHost(hostHeader, trustedOrigins, trustProxy, cdnConfig.hosts)) {
       res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Bad Request');
       return;
@@ -117,8 +166,10 @@ export function createCampusServer(options = {}) {
           const low = k.toLowerCase();
           if (low === 'x-rippling-client-ip') continue;
           if (!trustProxy && (low === 'x-forwarded-proto' || low === 'x-forwarded-host')) continue;
-          if (!trustCfProxy && (low === 'cf-connecting-ip' || low === 'true-client-ip')) continue;
-          if (!trustProxy && !trustCfProxy && low === 'x-forwarded-for') continue;
+          if (!cdnTrustedHeaders.has(low)) {
+            if (!trustCfProxy && (low === 'cf-connecting-ip' || low === 'true-client-ip')) continue;
+            if (!trustProxy && !trustCfProxy && low === 'x-forwarded-for') continue;
+          }
           if (Array.isArray(v)) v.forEach((item) => headers.append(k, item));
           else if (v !== undefined) headers.set(k, v);
         }
@@ -133,7 +184,8 @@ export function createCampusServer(options = {}) {
         const webRes = await handleApiRequest(webReq, env);
         res.statusCode = webRes.status;
         webRes.headers.forEach((val, key) => {
-          if (key.toLowerCase() !== 'set-cookie') res.setHeader(key, val);
+          const low = key.toLowerCase();
+          if (low !== 'set-cookie' && low !== 'content-length') res.setHeader(key, val);
         });
         const setCookies = typeof webRes.headers.getSetCookie === 'function'
           ? webRes.headers.getSetCookie()
@@ -141,8 +193,16 @@ export function createCampusServer(options = {}) {
         if (setCookies.length) {
           res.setHeader('Set-Cookie', setCookies);
         }
-        const resBuf = Buffer.from(await webRes.arrayBuffer());
-        res.end(resBuf);
+        const rawBuf = Buffer.from(await webRes.arrayBuffer());
+        const alreadyEncoded = webRes.headers.has('content-encoding');
+        const { body: outBuf, encoding } = alreadyEncoded
+          ? { body: rawBuf, encoding: '' }
+          : await compressIfBeneficial(rawBuf, webRes.headers.get('content-type'), negotiateEncoding(req));
+        if (encoding) {
+          res.setHeader('Content-Encoding', encoding);
+          res.setHeader('Vary', 'Accept-Encoding');
+        }
+        res.end(req.method === 'HEAD' ? undefined : outBuf);
       } catch (err) {
         console.error('[Server API Error]', err);
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -170,6 +230,7 @@ export function createCampusServer(options = {}) {
     if (relPath === '/') relPath = '/index.html';
     if (relPath === '/admin') relPath = '/admin.html';
     if (relPath === '/tokens') relPath = '/tokens.html';
+    if (relPath === '/chat') relPath = '/chat.html';
     if (relPath === '/post' || relPath.startsWith('/post/')) relPath = '/post.html';
 
     const normalizedPosix = path.posix.normalize(relPath.replace(/\\/g, '/'));
@@ -200,25 +261,50 @@ export function createCampusServer(options = {}) {
       return;
     }
 
-    fs.readFile(filePath, (err, buf) => {
-      if (err) {
+    fs.stat(filePath, (statErr, stat) => {
+      if (statErr || !stat.isFile()) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Not Found');
         return;
       }
+
+      const contentType = MIME[ext] || 'application/octet-stream';
+      const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+      const { cacheControl, cdnCacheControl } = getStaticCachePolicy(lowerPosix, cdnConfig);
+
       const staticHeaders = {
-        'Content-Type': MIME[ext] || 'application/octet-stream',
-        'Cache-Control': 'no-cache',
+        'Content-Type': contentType,
+        'Cache-Control': cacheControl,
+        'CDN-Cache-Control': cdnCacheControl,
+        'ETag': etag,
+        'Vary': 'Accept-Encoding',
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'SAMEORIGIN',
         'Referrer-Policy': 'same-origin',
-        'Content-Security-Policy': BASE_CSP
+        'Content-Security-Policy': cspHeader
       };
       if (proto === 'https') {
         staticHeaders['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
       }
-      res.writeHead(200, staticHeaders);
-      res.end(buf);
+
+      const ifNoneMatch = String(req.headers['if-none-match'] || '');
+      if (ifNoneMatch && ifNoneMatch.split(',').some((tag) => tag.trim() === etag || tag.trim() === '*')) {
+        res.writeHead(304, staticHeaders);
+        res.end();
+        return;
+      }
+
+      fs.readFile(filePath, async (err, buf) => {
+        if (err) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Not Found');
+          return;
+        }
+        const { body: outBuf, encoding } = await compressIfBeneficial(buf, contentType, negotiateEncoding(req));
+        if (encoding) staticHeaders['Content-Encoding'] = encoding;
+        res.writeHead(200, staticHeaders);
+        res.end(req.method === 'HEAD' ? undefined : outBuf);
+      });
     });
   });
 

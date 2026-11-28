@@ -17,7 +17,7 @@
 | 需要的权限 | 非板块帖：`pin_post`<br>板块帖：板块内 `block_pin_post` | 全站 `pin_post` |
 | 生效位置 | 首页置顶区 + **板块帖子流置顶优先** | 首页置顶区 |
 | 期限 | 无（取消 / 删除 / 归档后消失） | `expiresAt`，`null` 表示永久 |
-| 读取 | `db/pinned.ts` 的 `listActivePinned` | 同上 |
+| 读取 | `src/db/pinned.js` 的 `listActivePinned` | 同上 |
 
 ## 为什么不是一张表
 
@@ -78,9 +78,7 @@ DELETE /api/recommend/pin?targetType=timeline&targetId=...
 - 板块帖：需要板块访问权（成员或 `manage_block`）；
 - 大事记：必须 `status = approved` 且未归档。
 
-`listPinnedRefs(db)` 是同一份数据的"便宜版"（只有类型 + id），
-推荐流每一页都用它把置顶内容剔除——**每一页都要剔**，
-只在第一页剔会让游标错位、正文重复。
+在 `src/db/recommend.js` 中，首页第一页（`cursorScore === null`）会调用 `listActivePinned` 并把置顶项的 `type:id` 写入 `excludeRefs`；第 2+ 页（`cursorScore !== null`）不再重复查询 `timeline` / `vote`，而是直接查询 `post` 表中满足条件的置顶帖子 ID（最多 30 条）加入 `excludeRefs` 予以剔除——**每一页都要剔**，只在第一页剔会让翻页时置顶帖再次出现在推荐流中。
 
 ## 已知限制
 
