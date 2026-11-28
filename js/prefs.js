@@ -437,6 +437,7 @@
     clearTimeout(toastTimer);
     clearTimeout(toastHideTimer);
     toastEl.style.opacity = '0';
+    toastEl.style.transform = 'translateX(-50%) translateY(6px)';
     toastHideTimer = setTimeout(() => {
       if (!toastEl) return;
       if (toastTextEl) toastTextEl.textContent = '';
@@ -454,6 +455,7 @@
       if (!msg || !document.body) return;
       clearTimeout(toastHideTimer);
       const isErr = type === 'error';
+      const isOk = type === 'success';
       const isMobile = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
       if (!toastEl) {
         toastEl = document.createElement('div');
@@ -463,12 +465,13 @@
           toastEl.setAttribute('popover', 'manual');
         }
         toastEl.style.cssText =
-          'position:fixed;inset:auto auto 24px 50%;margin:0;transform:translateX(-50%);z-index:999;' +
+          'position:fixed;inset:auto auto 24px 50%;margin:0;transform:translateX(-50%) translateY(6px);z-index:999;' +
           'max-width:min(420px,calc(100vw - 32px));padding:10px 14px;border-radius:10px;' +
           'display:inline-flex;align-items:center;gap:10px;' +
           'font-size:13px;font-weight:600;border:1px solid var(--ds-color-border);' +
           'background:var(--ds-color-surface);color:var(--ds-color-text);' +
-          'opacity:0;transition:opacity 160ms ease;';
+          'box-shadow:var(--ds-shadow-float);' +
+          'opacity:0;transition:opacity 160ms var(--ease-out, ease),transform 160ms var(--ease-out, ease);';
         toastTextEl = document.createElement('span');
         toastCloseEl = document.createElement('button');
         toastCloseEl.type = 'button';
@@ -491,6 +494,10 @@
         toastEl.style.background = 'var(--ds-color-danger-soft)';
         toastEl.style.color = 'var(--ds-color-danger)';
         toastEl.style.borderColor = 'var(--ds-color-danger)';
+      } else if (isOk) {
+        toastEl.style.background = 'var(--ds-color-success-soft)';
+        toastEl.style.color = 'var(--ds-color-success)';
+        toastEl.style.borderColor = 'color-mix(in srgb, var(--ds-color-success) 35%, var(--ds-color-border))';
       } else {
         toastEl.style.background = 'var(--ds-color-surface)';
         toastEl.style.color = 'var(--ds-color-text)';
@@ -505,6 +512,7 @@
       }
       toastTextEl.textContent = String(msg);
       toastEl.style.opacity = '1';
+      toastEl.style.transform = 'translateX(-50%) translateY(0)';
       clearTimeout(toastTimer);
       if (!isErr) {
         toastTimer = setTimeout(hideToast, 3800);

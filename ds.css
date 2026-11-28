@@ -138,7 +138,7 @@
 
 /* ---------- 2. Base ---------- */
 *,*::before,*::after{ box-sizing:border-box; }
-html{ -webkit-text-size-adjust:100%; color-scheme:light; scrollbar-gutter:stable; }
+html{ -webkit-text-size-adjust:100%; color-scheme:light; scrollbar-gutter:stable; scrollbar-width:thin; scrollbar-color:var(--ds-color-border-hover) transparent; }
 html.dark{ color-scheme:dark; }
 
 body{
@@ -207,6 +207,7 @@ a{ color:var(--ds-color-brand-text); text-decoration:none; }
   .ds-btn--primary:hover:not([disabled]){
     background:var(--ds-color-brand-hover);
     border-color:var(--ds-color-brand-hover);
+    box-shadow:0 2px 8px color-mix(in srgb, var(--ds-color-brand) 26%, transparent);
   }
   .ds-btn--outline:hover:not([disabled]){
     border-color:var(--ds-color-border-hover);
@@ -390,11 +391,16 @@ a{ color:var(--ds-color-brand-text); text-decoration:none; }
 .ds-divider{ height:1px; background:var(--ds-color-border); border:0; margin:0; }
 
 /* ---------- 6. Skeleton（几何占位层级） ---------- */
+@keyframes dsSkelPulse{
+  0%, 100%{ opacity:1; }
+  50%{ opacity:.52; }
+}
 .ds-skel{
   display:block;
   height:8px;
   border-radius:4px;
   background:var(--ds-color-surface-sink);
+  animation:dsSkelPulse 1.6s ease-in-out infinite;
 }
 .ds-skel--strong{ background:var(--ds-color-border-hover); }
 .ds-skel--title{
@@ -472,6 +478,13 @@ a{ color:var(--ds-color-brand-text); text-decoration:none; }
 }
 body:has(.auth-dialog[open]){ overflow:hidden; }
 
+@keyframes dsDialogIn{
+  from{ opacity:0; transform:translateY(8px) scale(.985); }
+  to{ opacity:1; transform:none; }
+}
+.auth-dialog[open] .auth-card{
+  animation:dsDialogIn var(--dur-base) var(--ease-out);
+}
 .auth-card{
   position:relative;
   background:var(--ds-color-surface);
@@ -484,7 +497,14 @@ body:has(.auth-dialog[open]){ overflow:hidden; }
 }
 @supports (height:100dvh){
   .auth-dialog,
-  .auth-card{ max-height:calc(100dvh - 24px); }
+  @keyframes dsDialogIn{
+  from{ opacity:0; transform:translateY(8px) scale(.985); }
+  to{ opacity:1; transform:none; }
+}
+.auth-dialog[open] .auth-card{
+  animation:dsDialogIn var(--dur-base) var(--ease-out);
+}
+.auth-card{ max-height:calc(100dvh - 24px); }
 }
 
 .auth-bar{
