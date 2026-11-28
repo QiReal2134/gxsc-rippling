@@ -38,7 +38,7 @@ export async function handleSystemRoutes(ctx) {
           'CDN-Cache-Control': 'public, max-age=600, stale-while-revalidate=1800'
         }
       : { 'Cache-Control': 'no-store', 'X-Cache-Bypass': '1' };
-    return ok(data, 200, headers);
+    return ok(data, headers);
   }
 
   if (path === '/api/setup/status' && method === 'GET') {

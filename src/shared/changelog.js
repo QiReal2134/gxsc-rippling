@@ -120,6 +120,117 @@ async function fetchGithubJson(url, { fetchImpl, token }) {
   return { status: res.status, ok: res.ok, data };
 }
 
+async function fetchGithubText(url, { fetchImpl }) {
+  const init = {
+    method: 'GET',
+    headers: {
+      Accept: 'application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+      'User-Agent': `gxsc-rippling/${APP_VERSION}`
+    }
+  };
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    init.signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  }
+  const res = await fetchImpl(url, init);
+  const text = res.ok ? await res.text() : '';
+  return { status: res.status, ok: res.ok, text };
+}
+
+function decodeXmlEntities(str) {
+  return String(str || '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+function stripHtmlTags(html) {
+  return String(html || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|li|h[1-6]|div|tr)>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '- ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function parseAtomEntries(xml, limit = 5) {
+  const entries = [];
+  const entryRe = /<entry\b[^>]*>([\s\S]*?)<\/entry>/gi;
+  let m;
+  while ((m = entryRe.exec(String(xml || ''))) !== null && entries.length < limit) {
+    const block = m[1];
+    const title = decodeXmlEntities((block.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').trim();
+    const updated = ((block.match(/<updated[^>]*>([\s\S]*?)<\/updated>/i) || [])[1] || '').trim();
+    const linkMatch = block.match(/<link[^>]+href=["']([^"']+)["'][^>]*>/i);
+    const link = linkMatch ? decodeXmlEntities(linkMatch[1]) : '';
+    const contentRaw = (block.match(/<content[^>]*>([\s\S]*?)<\/content>/i) || [])[1] || '';
+    const content = stripHtmlTags(decodeXmlEntities(contentRaw));
+    entries.push({ title, updated, link, content });
+  }
+  return entries;
+}
+
+async function fetchAtomFallback(repo, currentVersion, fetchedAt, fetchImpl) {
+  const relRes = await fetchGithubText(`https://github.com/${repo}/releases.atom`, { fetchImpl });
+  if (relRes.ok) {
+    const entries = parseAtomEntries(relRes.text, 1);
+    if (entries.length > 0) {
+      const e = entries[0];
+      const tagMatch = e.link.match(/\/releases\/tag\/([^/?#]+)/i);
+      const tagName = tagMatch ? decodeURIComponent(tagMatch[1]) : e.title;
+      const latestVersion = tagName.replace(/^v/i, '') || null;
+      return {
+        ok: true,
+        source: 'release',
+        repo,
+        currentVersion,
+        latestVersion,
+        hasUpdate: latestVersion ? compareSemver(latestVersion, currentVersion) > 0 : false,
+        tagName,
+        title: e.title || tagName || '最新版本',
+        body: e.content || '该版本暂未填写更新说明。',
+        publishedAt: e.updated || null,
+        htmlUrl: e.link || `https://github.com/${repo}/releases`,
+        prerelease: false,
+        fetchedAt
+      };
+    }
+  }
+
+  const commitsRes = await fetchGithubText(`https://github.com/${repo}/commits.atom`, { fetchImpl });
+  if (commitsRes.ok) {
+    const entries = parseAtomEntries(commitsRes.text, 5);
+    if (entries.length > 0) {
+      const lines = entries.map((e) => {
+        const shaMatch = e.link.match(/\/commit\/([0-9a-f]+)/i);
+        const sha = shaMatch ? shaMatch[1].slice(0, 7) : 'commit';
+        const dateStr = e.updated ? e.updated.slice(0, 10) : '';
+        return `- \`${sha}\` ${e.title || 'Update'}${dateStr ? ` (${dateStr})` : ''}`;
+      });
+      const firstShaMatch = entries[0].link.match(/\/commit\/([0-9a-f]+)/i);
+      const shortSha = firstShaMatch ? firstShaMatch[1].slice(0, 7) : '';
+      return {
+        ok: true,
+        source: 'commits',
+        repo,
+        currentVersion,
+        latestVersion: currentVersion,
+        hasUpdate: false,
+        tagName: shortSha ? `commit:${shortSha}` : '',
+        title: 'GitHub 最新提交记录',
+        body: `当前仓库暂无正式 Release，以下为最近 ${lines.length} 条提交记录：\n\n${lines.join('\n')}`,
+        publishedAt: entries[0].updated || null,
+        htmlUrl: `https://github.com/${repo}/commits`,
+        prerelease: false,
+        fetchedAt
+      };
+    }
+  }
+  return null;
+}
+
 function buildReleasePayload(rel, repo, currentVersion, fetchedAt) {
   const tagName = String(rel?.tag_name || '').trim();
   const latestVersion = tagName.replace(/^v/i, '') || null;
@@ -234,12 +345,18 @@ export async function fetchLatestChangelog({
         if (commitsRes.ok && Array.isArray(commitsRes.data)) {
           payload = buildCommitsPayload(commitsRes.data, repo, currentVersion, fetchedAt);
         } else {
-          throw new Error(`GitHub API 返回状态 ${commitsRes.status}`);
+          payload = await fetchAtomFallback(repo, currentVersion, fetchedAt, fetchImpl);
+          if (!payload) {
+            throw new Error(`GitHub API 返回状态 ${commitsRes.status}`);
+          }
         }
       }
     } else {
-      const msg = latestRes.data?.message || `GitHub API 返回状态 ${latestRes.status}`;
-      throw new Error(msg);
+      payload = await fetchAtomFallback(repo, currentVersion, fetchedAt, fetchImpl);
+      if (!payload) {
+        const msg = latestRes.data?.message || `GitHub API 返回状态 ${latestRes.status}`;
+        throw new Error(msg);
+      }
     }
 
     const nextEntry = {
