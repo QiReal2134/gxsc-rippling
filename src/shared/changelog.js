@@ -10,11 +10,55 @@ export const DEFAULT_GITHUB_REPO = 'QiReal2134/gxsc-rippling';
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const REFRESH_COOLDOWN_MS = 15 * 1000;
 const FETCH_TIMEOUT_MS = 6000;
+const DB_CACHE_KEY = 'github_changelog_cache';
 
 const changelogCache = new Map();
 
 export function clearChangelogCache() {
   changelogCache.clear();
+}
+
+async function readDbChangelogCache(db, repo, currentVersion) {
+  if (!db) return null;
+  try {
+    const row = await db
+      .prepare('SELECT value, updated_at FROM site_config WHERE key = ?')
+      .bind(DB_CACHE_KEY)
+      .first();
+    if (!row || !row.value) return null;
+    const parsed = JSON.parse(row.value);
+    if (!parsed || !parsed.payload || parsed.payload.repo !== repo) return null;
+    if (parsed.payload.currentVersion !== currentVersion) return null;
+    const fetchedAtMs = Number(parsed.fetchedAtMs || Date.parse(row.updated_at || '') || 0);
+    return {
+      payload: parsed.payload,
+      fetchedAtMs,
+      expiresAt: fetchedAtMs + CACHE_TTL_MS
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function writeDbChangelogCache(db, entry) {
+  if (!db || !entry || !entry.payload?.ok) return;
+  try {
+    const serialized = JSON.stringify({
+      fetchedAtMs: entry.fetchedAtMs,
+      payload: entry.payload
+    });
+    const nowIso = new Date(entry.fetchedAtMs).toISOString();
+    await db
+      .prepare(
+        `INSERT INTO site_config (key, value, initialized, updated_at)
+         VALUES (?, ?, 1, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+      )
+      .bind(DB_CACHE_KEY, serialized, nowIso)
+      .run();
+  } catch {
+    /* 持久化缓存写入失败不影响主流程 */
+  }
 }
 
 export function normalizeGithubRepo(raw) {
@@ -128,6 +172,7 @@ function buildCommitsPayload(commits, repo, currentVersion, fetchedAt) {
 }
 
 export async function fetchLatestChangelog({
+  db = null,
   repo: rawRepo,
   currentVersion = APP_VERSION,
   token = '',
@@ -136,7 +181,11 @@ export async function fetchLatestChangelog({
 } = {}) {
   const repo = normalizeGithubRepo(rawRepo);
   const now = Date.now();
-  const cachedEntry = changelogCache.get(repo);
+  let cachedEntry = changelogCache.get(repo) || null;
+  if (!cachedEntry && db) {
+    cachedEntry = await readDbChangelogCache(db, repo, currentVersion);
+    if (cachedEntry) changelogCache.set(repo, cachedEntry);
+  }
 
   if (cachedEntry) {
     const withinTtl = now < cachedEntry.expiresAt;
@@ -147,6 +196,9 @@ export async function fetchLatestChangelog({
   }
 
   if (typeof fetchImpl !== 'function') {
+    if (cachedEntry) {
+      return { ...cachedEntry.payload, cached: true, stale: true };
+    }
     return {
       ok: false,
       source: 'unavailable',
@@ -190,11 +242,13 @@ export async function fetchLatestChangelog({
       throw new Error(msg);
     }
 
-    changelogCache.set(repo, {
+    const nextEntry = {
       payload,
       fetchedAtMs: now,
       expiresAt: now + CACHE_TTL_MS
-    });
+    };
+    changelogCache.set(repo, nextEntry);
+    await writeDbChangelogCache(db, nextEntry);
     return { ...payload, cached: false };
   } catch (err) {
     if (cachedEntry) {

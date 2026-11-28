@@ -35,6 +35,7 @@ const ALWAYS_ALLOW_EXACT = new Set([
   '/api/setup/initialize',
   '/api/bootstrap',
   '/api/health',
+  '/api/changelog',
   '/api/permissions/me'
 ]);
 

@@ -111,4 +111,60 @@ describe('shared/changelog.js', () => {
     assert.equal(res.source, 'unavailable');
     assert.match(res.error, /network timeout/);
   });
+
+  it('persists changelog to db and serves from db cache across memory clears', async () => {
+    const store = new Map();
+    const mockDb = {
+      prepare(sql) {
+        return {
+          bind(...args) {
+            return {
+              async first() {
+                if (sql.includes('SELECT value, updated_at FROM site_config')) {
+                  return store.get(args[0]) || null;
+                }
+                return null;
+              },
+              async run() {
+                if (sql.includes('INSERT INTO site_config')) {
+                  store.set(args[0], { value: args[1], updated_at: args[2] });
+                }
+                return { success: true };
+              }
+            };
+          }
+        };
+      }
+    };
+
+    let fetchCount = 0;
+    const mockFetch = async () => {
+      fetchCount += 1;
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            tag_name: 'v1.1.0',
+            name: 'v1.1.0',
+            body: 'DB cached release',
+            published_at: '2026-11-28T00:00:00Z',
+            html_url: 'https://github.com/QiReal2134/gxsc-rippling/releases/tag/v1.1.0'
+          };
+        }
+      };
+    };
+
+    const first = await fetchLatestChangelog({ db: mockDb, currentVersion: APP_VERSION, fetchImpl: mockFetch });
+    assert.equal(first.ok, true);
+    assert.equal(first.cached, false);
+    assert.equal(fetchCount, 1);
+
+    clearChangelogCache();
+    const second = await fetchLatestChangelog({ db: mockDb, currentVersion: APP_VERSION, fetchImpl: mockFetch });
+    assert.equal(second.ok, true);
+    assert.equal(second.cached, true);
+    assert.equal(second.body, 'DB cached release');
+    assert.equal(fetchCount, 1);
+  });
 });

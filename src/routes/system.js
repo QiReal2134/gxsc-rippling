@@ -23,12 +23,22 @@ export async function handleSystemRoutes(ctx) {
     const reqUrl = new URL(request.url);
     const forceRefresh = reqUrl.searchParams.get('refresh') === '1';
     const data = await fetchLatestChangelog({
+      db,
       repo: env?.GITHUB_REPO,
       currentVersion: APP_VERSION,
       token: String(env?.GITHUB_TOKEN || '').trim(),
       forceRefresh
     });
-    return ok(data);
+    if (forceRefresh && data.ok) {
+      purgeApiCache({ ctx: ctx.ctx });
+    }
+    const headers = data.ok
+      ? {
+          'Cache-Control': 'public, max-age=300, stale-while-revalidate=600',
+          'CDN-Cache-Control': 'public, max-age=600, stale-while-revalidate=1800'
+        }
+      : { 'Cache-Control': 'no-store', 'X-Cache-Bypass': '1' };
+    return ok(data, 200, headers);
   }
 
   if (path === '/api/setup/status' && method === 'GET') {
