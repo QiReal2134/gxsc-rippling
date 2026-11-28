@@ -29,6 +29,7 @@ export function parseCdnDomains(raw) {
   for (const item of String(raw || '').split(',')) {
     const trimmed = item.trim();
     if (!trimmed) continue;
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed) && !/^https?:\/\//i.test(trimmed)) continue;
     const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed.replace(/^\/+/, '')}`;
     try {
       const parsed = new URL(candidate);
