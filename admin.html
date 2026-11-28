@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>站务后台 · 西街口</title>
 <script src="js/prefs.js"></script>
+<script src="js/markdown.js"></script>
 <link rel="stylesheet" href="ds.css">
 <link rel="stylesheet" href="components/sidebar.css">
 <link rel="stylesheet" href="components/avatar.css">
@@ -80,6 +81,10 @@
   .kpi{
     display:flex; flex-direction:column; gap:6px;
     padding:var(--ds-space-4) var(--ds-space-5);
+    transition:border-color var(--dur-fast) var(--ease-out);
+  }
+  @media (hover:hover){
+    .kpi:hover{ border-color:var(--ds-color-border-hover); }
   }
   .kpi-top{
     display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-2);
@@ -131,6 +136,9 @@
   }
   .chart-col.is-peak .chart-bar{ background:var(--ds-color-brand); }
   .chart-col.is-peak .chart-val{ color:var(--ds-color-brand-text); font-weight:600; }
+  @media (hover:hover){
+    .chart-col:hover .chart-bar{ background:var(--ds-color-brand-hover); }
+  }
   .chart-axis{
     display:grid; grid-template-columns:repeat(7, minmax(0,1fr));
     gap:var(--ds-space-3);
@@ -388,7 +396,7 @@
           <div class="ds-card-head card-pad-head">
             <div>
               <h2 class="ds-card-title">访问 IP 归纳</h2>
-              <p class="ds-card-sub">重复 IP 自动合并统计访问次数、限流拦截次数（限流阈值：5 次/秒/IP）与最近请求。</p>
+              <p class="ds-card-sub">按 IP 合并统计访问与限流（5 次/秒）。</p>
             </div>
             <div class="toolbar">
               <span class="ds-badge ds-num" id="ipCountBadge">0 个 IP</span>
@@ -537,7 +545,7 @@
                 <button type="button" data-mode="light">明亮</button>
                 <button type="button" data-mode="dark">深色</button>
               </div>
-              <span class="ds-help">上方切换仅作用于当前浏览器；点击下方按钮可同步为全站默认。</span>
+              <span class="ds-help">仅影响当前浏览器，可同步为全站默认。</span>
             </div>
 
             <div class="ds-field span-2">
@@ -561,7 +569,7 @@
           <div class="ds-card-head card-pad-head">
             <div>
               <h2 class="ds-card-title">违禁词审核词库</h2>
-              <p class="ds-card-sub">支持按词语设置「直接拦截」「转人工审核」或「自动脱敏 ***」，发帖与评论实时生效。</p>
+              <p class="ds-card-sub">支持拦截、转审、脱敏，发帖与评论实时生效。</p>
             </div>
             <span class="ds-badge ds-num" id="fwCountBadge">0 条</span>
           </div>
@@ -616,6 +624,31 @@
                 </tr>
               </tbody>
             </table>
+          </div>
+        </section>
+
+        <!-- 系统版本与 GitHub 更新日志 -->
+        <section class="ds-card ds-col-12" data-admin-group="dashboard settings" aria-label="系统版本与 GitHub 更新日志">
+          <div class="ds-card-head">
+            <div>
+              <h2 class="ds-card-title">系统版本与 GitHub 更新日志</h2>
+              <p class="ds-card-sub" id="clSub">自动从 GitHub 读取最新 Release 或提交更新记录。</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="ds-badge ds-num" id="clCurrentVerBadge">当前 v1.1.0</span>
+              <span class="ds-badge" id="clStatusBadge">等待检查</span>
+              <button class="ds-btn ds-btn--outline ds-btn--sm" type="button" id="clRefreshBtn">刷新日志</button>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:12px 20px;font-size:var(--ds-text-sm);color:var(--ds-color-text-2);margin-bottom:12px">
+            <span>仓库：<a id="clRepoLink" href="https://github.com/QiReal2134/gxsc-rippling/releases" target="_blank" rel="noopener noreferrer" style="color:var(--ds-color-brand);text-decoration:none">QiReal2134/gxsc-rippling</a></span>
+            <span>最新：<strong id="clLatestTag">—</strong></span>
+            <span>时间：<span id="clPublishedAt">—</span></span>
+          </div>
+
+          <div id="clBody" class="ds-md" style="padding:14px 16px;border-radius:var(--ds-radius-md);background:var(--ds-color-surface-soft);border:1px solid var(--ds-color-border);max-height:360px;overflow:auto;font-size:var(--ds-text-sm);line-height:1.65;color:var(--ds-color-text-2)">
+            正在从 GitHub 获取最新更新日志…
           </div>
         </section>
 
@@ -1241,9 +1274,85 @@
 
     syncPrefsUi();
     window.Prefs.subscribe(syncPrefsUi);
+
+    /* 自动从 GitHub 读取最新更新日志 */
+    var changelogLoaded = false;
+    async function loadChangelog(forceRefresh) {
+      var statusBadge = document.getElementById('clStatusBadge');
+      var curBadge = document.getElementById('clCurrentVerBadge');
+      var repoLink = document.getElementById('clRepoLink');
+      var latestTag = document.getElementById('clLatestTag');
+      var pubAt = document.getElementById('clPublishedAt');
+      var subEl = document.getElementById('clSub');
+      var bodyEl = document.getElementById('clBody');
+      var refreshBtn = document.getElementById('clRefreshBtn');
+      if (!bodyEl || !window.Api) return;
+
+      if (refreshBtn) refreshBtn.disabled = true;
+      if (statusBadge) {
+        statusBadge.className = 'ds-badge';
+        statusBadge.textContent = '同步中…';
+      }
+      try {
+        var qs = forceRefresh ? '?refresh=1' : '';
+        var res = await window.Api.get('/api/changelog' + qs);
+        var d = res && res.data ? res.data : {};
+        changelogLoaded = true;
+        if (curBadge && d.currentVersion) curBadge.textContent = '当前 v' + d.currentVersion;
+        if (repoLink && d.repo) {
+          repoLink.textContent = d.repo;
+          repoLink.href = d.htmlUrl || ('https://github.com/' + d.repo + '/releases');
+        }
+        if (latestTag) latestTag.textContent = d.title || d.tagName || '—';
+        if (pubAt) {
+          pubAt.textContent = d.publishedAt ? new Date(d.publishedAt).toLocaleString('zh-CN') : '—';
+        }
+        if (statusBadge) {
+          if (!d.ok) {
+            statusBadge.className = 'ds-badge ds-badge--danger';
+            statusBadge.textContent = '获取失败';
+          } else if (d.hasUpdate) {
+            statusBadge.className = 'ds-badge ds-badge--brand';
+            statusBadge.textContent = '发现新版本 ' + (d.tagName || ('v' + d.latestVersion));
+          } else {
+            statusBadge.className = 'ds-badge ds-badge--success';
+            statusBadge.textContent = d.source === 'commits' ? '已同步提交' : '已是最新';
+          }
+        }
+        if (subEl && d.fetchedAt) {
+          subEl.textContent = '上次同步：' + new Date(d.fetchedAt).toLocaleTimeString('zh-CN') + (d.cached ? '（缓存）' : '');
+        }
+        if (!d.ok) {
+          bodyEl.textContent = d.error || '暂时无法连接 GitHub，请稍后重试。';
+        } else if (window.Markdown && typeof window.Markdown.render === 'function') {
+          bodyEl.innerHTML = window.Markdown.render(d.body || '');
+        } else {
+          bodyEl.textContent = d.body || '';
+        }
+      } catch (err) {
+        if (statusBadge) {
+          statusBadge.className = 'ds-badge ds-badge--danger';
+          statusBadge.textContent = '获取失败';
+        }
+        bodyEl.textContent = (err && err.message) || '无法读取更新日志';
+      } finally {
+        if (refreshBtn) refreshBtn.disabled = false;
+      }
+    }
+
+    var clRefreshBtn = document.getElementById('clRefreshBtn');
+    if (clRefreshBtn) {
+      clRefreshBtn.addEventListener('click', function () {
+        loadChangelog(true);
+      });
+    }
+
     if (window.Api) {
       window.Api.subscribe(function (st) {
-        if (st.ready) loadAdminOverview();
+        if (st.ready) {
+          loadAdminOverview();
+          if (!changelogLoaded) loadChangelog(false);
+        }
       });
     }
   })();

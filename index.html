@@ -8,110 +8,9 @@
 <script src="js/prefs.js"></script>
 <script src="js/markdown.js"></script>
 <link rel="stylesheet" href="ds.css">
+<link rel="stylesheet" href="components/rail.css">
 <link rel="stylesheet" href="components/avatar.css">
 <style>
-  /* ============ 左侧可展开导航栏（图标固定 40px 轨道，展开零水平跳动） ============ */
-  .rail{
-    position:fixed;
-    inset:0 auto 0 0;
-    width:var(--ds-rail);
-    background:var(--ds-color-surface);
-    border-right:1px solid var(--ds-color-border);
-    display:flex;
-    flex-direction:column;
-    padding:var(--ds-space-4) var(--ds-space-3);
-    overflow:hidden;
-    z-index:20;
-    transition:width var(--dur-base) var(--ease-out);
-  }
-
-  .rail-brand{
-    display:flex; align-items:center; gap:var(--ds-space-3);
-    height:40px; padding:0 4px; margin-bottom:var(--ds-space-5);
-    color:var(--ds-color-text); text-decoration:none;
-    white-space:nowrap;
-  }
-  @media (hover:hover){ .rail-brand:hover{ text-decoration:none; } }
-
-  .rail-logo{
-    width:32px; height:32px; flex:none;
-    border-radius:var(--ds-radius-sm);
-    background:var(--ds-color-accent);
-    color:var(--ds-color-on-accent);
-    display:inline-flex; align-items:center; justify-content:center;
-  }
-  .rail-logo svg{ width:17px; height:17px; display:block; }
-
-  .rail-brand-text{
-    opacity:0; pointer-events:none;
-    transition:opacity var(--dur-fast) var(--ease-out);
-  }
-  .rail-name{ display:block; font-size:var(--ds-text-base); font-weight:600; line-height:1.25; }
-  .rail-sub{ display:block; font-size:var(--ds-text-xs); color:var(--ds-color-text-3); margin-top:2px; }
-
-  .rail-nav{ display:flex; flex-direction:column; gap:var(--ds-space-1); }
-
-  .rail-btn{
-    width:100%; height:40px; padding:0;
-    display:flex; align-items:center; gap:var(--ds-space-2);
-    border:0; background:transparent;
-    border-radius:var(--ds-radius-sm);
-    color:var(--ds-color-text-3);
-    cursor:pointer; text-decoration:none;
-    white-space:nowrap;
-    transition:background-color var(--dur-fast) var(--ease-out),
-               color var(--dur-fast) var(--ease-out),
-               transform var(--dur-fast) var(--ease-out);
-  }
-  .rail-ico{
-    width:40px; height:40px; flex:none;
-    display:inline-flex; align-items:center; justify-content:center;
-  }
-  .rail-ico svg{ width:19px; height:19px; display:block; }
-  .rail-label{
-    font-size:var(--ds-text-base); font-weight:400;
-    opacity:0; pointer-events:none;
-    transition:opacity var(--dur-fast) var(--ease-out);
-  }
-
-  @media (hover:hover){
-    .rail-btn:hover{
-      background:var(--ds-color-surface-soft);
-      color:var(--ds-color-text);
-      text-decoration:none;
-    }
-  }
-  .rail-btn[aria-current="page"]{
-    position:relative;
-    background:var(--ds-color-surface-soft);
-    color:var(--ds-color-text);
-  }
-  .rail-btn[aria-current="page"]::before{
-    content:"";
-    position:absolute; left:0; top:10px; bottom:10px;
-    width:3px; border-radius:0 3px 3px 0;
-    background:var(--ds-color-accent);
-  }
-  .rail-btn[aria-current="page"] .rail-label{ font-weight:600; }
-
-  .rail-foot{
-    margin-top:auto;
-    padding-top:var(--ds-space-3);
-    border-top:1px solid var(--ds-color-border);
-    display:flex; flex-direction:column; gap:var(--ds-space-1);
-  }
-
-  @media (min-width:761px){
-    .rail:hover,
-    .rail:focus-within{ width:var(--ds-sidebar); }
-    .rail:hover .rail-brand-text,
-    .rail:focus-within .rail-brand-text,
-    .rail:hover .rail-label,
-    .rail:focus-within .rail-label{
-      opacity:1; pointer-events:auto;
-    }
-  }
-
   /* ============ 主区顶栏 ============ */
   .page{ margin-left:var(--ds-rail); min-height:100vh; }
 
@@ -172,6 +71,18 @@
   .search-clear[hidden]{ display:none; }
   @media (hover:hover){ .search-clear:hover{ background:var(--ds-color-surface-sink); color:var(--ds-color-text); } }
   .search-clear svg{ width:13px; height:13px; }
+  .search-kbd{
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:20px; height:20px; padding:0 5px;
+    border-radius:4px;
+    border:1px solid var(--ds-color-border);
+    background:var(--ds-color-surface-soft);
+    color:var(--ds-ink-4);
+    font:600 11px/1 var(--ds-mono);
+    pointer-events:none; flex:none;
+  }
+  .search-box:focus-within .search-kbd,
+  .search-box:has(.search-clear:not([hidden])) .search-kbd{ display:none; }
 
   .search-banner{
     display:flex; align-items:center; justify-content:space-between; gap:12px;
@@ -351,7 +262,10 @@
     outline:2px solid var(--ds-color-focus);
     outline-offset:-2px;
   }
-  .post.is-pinned{ background:color-mix(in srgb, var(--ds-color-accent-soft) 55%, var(--ds-color-surface)); }
+  .post.is-pinned{
+    border-left:3px solid var(--ds-color-accent);
+    background:color-mix(in srgb, var(--ds-color-accent-soft) 55%, var(--ds-color-surface));
+  }
   @media (hover:hover){
     .post:hover{
       background:var(--ds-color-surface-soft);
@@ -535,6 +449,9 @@
   }
   .sheet-dialog::backdrop{ background:var(--ds-color-backdrop); }
   body:has(.sheet-dialog[open]){ overflow:hidden; }
+  .sheet-dialog[open] .sheet-card{
+    animation:dsDialogIn var(--dur-base) var(--ease-out);
+  }
   .sheet-card{
     background:var(--ds-color-surface);
     border:1px solid var(--ds-color-border);
@@ -573,6 +490,36 @@
   }
   .fab:active{ transform:scale(.98); }
 
+  .back-top-btn{
+    position:fixed;
+    right:var(--ds-space-6); bottom:var(--ds-space-6);
+    width:40px; height:40px; padding:0;
+    display:inline-flex; align-items:center; justify-content:center;
+    border:1px solid var(--ds-color-border);
+    border-radius:var(--ds-radius-pill);
+    background:var(--ds-color-surface);
+    color:var(--ds-color-text-2);
+    box-shadow:var(--ds-shadow-float);
+    cursor:pointer; z-index:17;
+    opacity:0; pointer-events:none; transform:translateY(8px);
+    transition:opacity var(--dur-base) var(--ease-out),
+               transform var(--dur-base) var(--ease-out),
+               background-color var(--dur-fast) var(--ease-out),
+               border-color var(--dur-fast) var(--ease-out);
+  }
+  .back-top-btn svg{ width:18px; height:18px; }
+  .back-top-btn.is-visible{ opacity:1; pointer-events:auto; transform:none; }
+  @media (hover:hover){
+    .back-top-btn:hover{
+      background:var(--ds-color-surface-soft);
+      border-color:var(--ds-color-border-hover);
+      color:var(--ds-color-text);
+    }
+  }
+  @media (max-width:980px){
+    .back-top-btn{ bottom:calc(var(--ds-space-6) + 56px); }
+  }
+
   /* ============ 响应式 ============ */
   @media (min-width:981px){
     .fab{ display:none; }
@@ -585,35 +532,6 @@
   .mobile-search{ display:none; }
 
   @media (max-width:760px){
-    .rail{
-      inset:auto 0 0 0;
-      width:100%;
-      height:calc(58px + env(safe-area-inset-bottom));
-      flex-direction:row; align-items:center; justify-content:space-around;
-      padding:0 var(--ds-space-2) env(safe-area-inset-bottom);
-      border-right:0; border-top:1px solid var(--ds-color-border);
-    }
-    .rail-brand{ display:none; }
-    .rail-nav{ flex:1; flex-direction:row; justify-content:space-around; gap:var(--ds-space-1); }
-    .rail-foot{
-      flex:none; margin:0; padding:0 0 0 var(--ds-space-1);
-      border-top:0; border-left:1px solid var(--ds-color-border); flex-direction:row;
-    }
-    .rail-btn{
-      flex:1 1 0; min-width:0; height:48px; padding:4px 2px;
-      flex-direction:column; justify-content:center; gap:2px;
-    }
-    .rail-ico{ width:20px; height:20px; }
-    .rail-ico svg{ width:18px; height:18px; }
-    .rail-label{
-      display:block; opacity:1; pointer-events:auto;
-      font-size:10px; line-height:1.1; font-weight:500;
-    }
-    .rail-btn[aria-current="page"]::before{
-      left:12px; right:12px; top:auto; bottom:0;
-      width:auto; height:3px; border-radius:3px 3px 0 0;
-    }
-
     .page{ margin-left:0; padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
     .topbar{ padding:0 var(--ds-space-4); }
     .mobile-brand{ display:inline-flex; }
@@ -634,6 +552,10 @@
       right:var(--ds-space-4);
       bottom:calc(68px + env(safe-area-inset-bottom));
       width:46px; height:46px; padding:0;
+    }
+    .back-top-btn{
+      right:var(--ds-space-4);
+      bottom:calc(124px + env(safe-area-inset-bottom));
     }
     .fab-text{ display:none; }
   }
@@ -735,6 +657,7 @@
               <circle cx="11" cy="11" r="6.4"/><path d="m16 16 4 4"/>
             </svg>
             <input type="search" id="globalSearch" placeholder="搜帖子、选课、失物招领…" aria-label="搜索论坛内容">
+            <kbd class="search-kbd" aria-hidden="true">/</kbd>
             <button type="button" class="search-clear" id="globalSearchClear" aria-label="清除搜索" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
             </button>
@@ -890,26 +813,35 @@
               <span id="sideSiteName">西街口</span>
               <span class="ds-badge ds-badge--brand">校内站</span>
             </div>
-            <p class="side-desc" id="sideSiteIntro">本校同学自己的灌水、捞人、避雷与二手集散地。</p>
+            <p class="side-desc" id="sideSiteIntro">校园交流、捞人、避雷与二手集散地。</p>
             <button class="ds-btn ds-btn--primary ds-btn--block" type="button" id="sideComposeBtn">发新帖</button>
           </div>
 
           <div class="side-box">
             <div class="side-title">常用版块</div>
             <div class="side-links">
-              <button class="side-link-btn" type="button" data-side-board="discussion"><span>讨论帖</span><span>灌水 / 选课 / 二手</span></button>
-              <button class="side-link-btn" type="button" data-side-board="event"><span>重大事件</span><span>通知 / 活动 / 需审</span></button>
-              <button class="side-link-btn" type="button" data-side-board="confession"><span>表白墙</span><span>捞人 / 匿名树洞</span></button>
+              <button class="side-link-btn" type="button" data-side-board="discussion"><span>讨论帖</span><span>选课 / 二手</span></button>
+              <button class="side-link-btn" type="button" data-side-board="event"><span>重大事件</span><span>需审核</span></button>
+              <button class="side-link-btn" type="button" data-side-board="confession"><span>表白墙</span><span>匿名树洞</span></button>
             </div>
           </div>
 
           <div class="side-box">
             <div class="side-title">发帖须知</div>
             <ul class="side-rules">
-              <li>二手出物请写明自提地点和价格，少走弯路。</li>
-              <li>「重大事件」需站务核实后才会公开上墙。</li>
-              <li>表白墙支持匿名，请勿挂人或泄露他人隐私。</li>
+              <li>二手出物请注明自提地点与价格。</li>
+              <li>重大事件需站务核实后公开。</li>
+              <li>表白墙支持匿名，请勿泄露他人隐私。</li>
             </ul>
+          </div>
+
+          <div class="side-box">
+            <div class="side-title">
+              <span>系统更新</span>
+              <span class="ds-badge ds-num" id="sideVerBadge">v1.1.0</span>
+            </div>
+            <p class="side-desc" id="sideChangelogSummary" style="margin-bottom:10px">点击查看 GitHub 最新更新日志。</p>
+            <button class="ds-btn ds-btn--outline ds-btn--sm ds-btn--block" type="button" id="openChangelogBtn">查看更新日志</button>
           </div>
         </aside>
       </div>
@@ -941,14 +873,14 @@
           <label class="ds-label" for="postTitleInput">标题</label>
           <span class="ds-help ds-num" id="postTitleCount">0 / 80</span>
         </div>
-        <input class="ds-input" id="postTitleInput" type="text" maxlength="80" placeholder="标题（最多 80 字）">
+        <input class="ds-input" id="postTitleInput" type="text" maxlength="80" placeholder="输入标题">
         <p class="err" id="postTitleErr" role="alert">请输入标题（1–80 字）</p>
       </div>
 
       <div class="ds-field">
         <div class="md-editor-head">
           <div style="display:flex;align-items:center;gap:10px">
-            <label class="ds-label" for="postContentInput">正文（支持 Markdown）</label>
+            <label class="ds-label" for="postContentInput">正文</label>
             <div class="ds-seg" id="mdModeSeg" role="group" aria-label="编辑模式">
               <button type="button" data-md-mode="edit" aria-pressed="true">编辑</button>
               <button type="button" data-md-mode="preview" aria-pressed="false">预览</button>
@@ -973,7 +905,7 @@
             <button type="button" class="md-tool-btn" data-md-act="hr" title="分割线">分割线</button>
           </div>
           <div id="mdEditorBody">
-            <textarea class="ds-textarea" id="postContentInput" maxlength="20000" style="height:220px" placeholder="支持 Markdown 语法：# 标题、**加粗**、`代码`、> 引用、- 列表、[链接](https://...) 等…"></textarea>
+            <textarea class="ds-textarea" id="postContentInput" maxlength="20000" style="height:220px" placeholder="输入正文，支持 Markdown…"></textarea>
             <div class="md-preview-pane md-body" id="postPreviewPane" hidden></div>
           </div>
         </div>
@@ -993,6 +925,28 @@
         </div>
       </div>
     </form>
+  </dialog>
+
+  <!-- ===== 更新日志弹窗 ===== -->
+  <dialog class="sheet-dialog" id="changelogDialog" aria-labelledby="changelogDialogTitle">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="changelogDialogTitle">GitHub 最新更新日志</h2>
+        <button class="ds-icon-btn" type="button" id="closeChangelogBtn" aria-label="关闭更新日志">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+        </button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:var(--ds-text-xs);color:var(--ds-color-text-3)">
+        <span id="clModalMeta">正在读取…</span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <a id="clModalRepoLink" href="https://github.com/QiReal2134/gxsc-rippling/releases" target="_blank" rel="noopener noreferrer" style="color:var(--ds-color-brand);text-decoration:none">前往 GitHub</a>
+          <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" id="clModalRefreshBtn">刷新</button>
+        </div>
+      </div>
+      <div id="clModalBody" class="ds-md" style="padding:12px 14px;border-radius:var(--ds-radius-md);background:var(--ds-color-surface-soft);border:1px solid var(--ds-color-border);max-height:52vh;overflow:auto;font-size:var(--ds-text-sm);line-height:1.65">
+        正在从 GitHub 获取最新更新日志…
+      </div>
+    </div>
   </dialog>
 
   <!-- ===== 悬浮发帖按钮 ===== -->
@@ -2081,6 +2035,23 @@
         }
       });
 
+      var backTopBtn = document.createElement('button');
+      backTopBtn.type = 'button';
+      backTopBtn.className = 'back-top-btn ds-pressable';
+      backTopBtn.setAttribute('aria-label', '返回顶部');
+      backTopBtn.title = '返回顶部';
+      backTopBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>';
+      document.body.appendChild(backTopBtn);
+      function syncBackTop() {
+        backTopBtn.classList.toggle('is-visible', window.scrollY > 480);
+      }
+      window.addEventListener('scroll', syncBackTop, { passive: true });
+      backTopBtn.addEventListener('click', function () {
+        var reduce = document.documentElement.dataset.motion === 'reduce' ||
+          (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches && document.documentElement.dataset.motion !== 'full');
+        window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+      });
+
       /* 监听 bootstrap 完成与登录态变更自动刷新 */
       if (window.Api) {
         var lastAuthUserId;
@@ -2089,6 +2060,76 @@
           if (curUid && curUid !== lastAuthUserId) wallBlocked = false;
           lastAuthUserId = curUid;
           if (st.ready) refreshActiveView();
+        });
+      }
+
+      /* GitHub 更新日志弹窗 */
+      var clDialog = document.getElementById('changelogDialog');
+      var openClBtn = document.getElementById('openChangelogBtn');
+      var closeClBtn = document.getElementById('closeChangelogBtn');
+      var clModalRefreshBtn = document.getElementById('clModalRefreshBtn');
+      var clModalBody = document.getElementById('clModalBody');
+      var clModalMeta = document.getElementById('clModalMeta');
+      var clModalRepoLink = document.getElementById('clModalRepoLink');
+      var sideVerBadge = document.getElementById('sideVerBadge');
+      var sideClSummary = document.getElementById('sideChangelogSummary');
+      var clFetchedOnce = false;
+
+      async function fetchAndRenderChangelog(forceRefresh) {
+        if (!window.Api || !clModalBody) return;
+        if (clModalRefreshBtn) clModalRefreshBtn.disabled = true;
+        if (clModalMeta) clModalMeta.textContent = '正在从 GitHub 同步…';
+        try {
+          var res = await window.Api.get('/api/changelog' + (forceRefresh ? '?refresh=1' : ''));
+          var d = res && res.data ? res.data : {};
+          clFetchedOnce = true;
+          if (sideVerBadge && d.currentVersion) sideVerBadge.textContent = 'v' + d.currentVersion;
+          if (sideClSummary && d.ok) {
+            sideClSummary.textContent = d.hasUpdate
+              ? ('发现新版本 ' + (d.tagName || ('v' + d.latestVersion)))
+              : ('最新：' + (d.title || d.tagName || '已同步'));
+          }
+          if (clModalRepoLink && d.htmlUrl) clModalRepoLink.href = d.htmlUrl;
+          if (clModalMeta) {
+            var timeStr = d.publishedAt ? new Date(d.publishedAt).toLocaleDateString('zh-CN') : '';
+            clModalMeta.textContent = (d.title || '更新日志') + (timeStr ? (' · ' + timeStr) : '');
+          }
+          if (!d.ok) {
+            clModalBody.textContent = d.error || '暂时无法连接 GitHub，请稍后重试。';
+          } else if (window.Markdown && typeof window.Markdown.render === 'function') {
+            clModalBody.innerHTML = window.Markdown.render(d.body || '');
+          } else {
+            clModalBody.textContent = d.body || '';
+          }
+        } catch (err) {
+          if (clModalMeta) clModalMeta.textContent = '读取失败';
+          clModalBody.textContent = (err && err.message) || '需要登录后查看或网络异常';
+        } finally {
+          if (clModalRefreshBtn) clModalRefreshBtn.disabled = false;
+        }
+      }
+
+      if (openClBtn && clDialog) {
+        openClBtn.addEventListener('click', function () {
+          if (typeof clDialog.showModal === 'function') clDialog.showModal();
+          else clDialog.setAttribute('open', '');
+          if (!clFetchedOnce) fetchAndRenderChangelog(false);
+        });
+      }
+      if (closeClBtn && clDialog) {
+        closeClBtn.addEventListener('click', function () {
+          if (typeof clDialog.close === 'function') clDialog.close();
+          else clDialog.removeAttribute('open');
+        });
+      }
+      if (clDialog) {
+        clDialog.addEventListener('click', function (e) {
+          if (e.target === clDialog && typeof clDialog.close === 'function') clDialog.close();
+        });
+      }
+      if (clModalRefreshBtn) {
+        clModalRefreshBtn.addEventListener('click', function () {
+          fetchAndRenderChangelog(true);
         });
       }
     })();

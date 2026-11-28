@@ -5,6 +5,7 @@
 import { ALL_PERMISSIONS, computeNameColor } from '../shared/permissions.js';
 import { hashPassword, randomId, safeTokenEqual } from '../shared/crypto.js';
 import { MAX_PASSWORD_LEN, checkAuthRateLimit, fail, json, ok, readBody } from '../shared/http.js';
+import { APP_VERSION, fetchLatestChangelog } from '../shared/changelog.js';
 import { getSiteConfigRow, saveSiteConfig } from '../db/config.js';
 import { ensureDefaultBlocks } from '../db/seed.js';
 import { normalizeStudentEmail } from '../middleware/auth.js';
@@ -15,7 +16,19 @@ export async function handleSystemRoutes(ctx) {
   const { db, env, request, path, method, user, session } = ctx;
 
   if (path === '/api/health' && method === 'GET') {
-    return ok({ status: 'ok', time: new Date().toISOString() });
+    return ok({ status: 'ok', version: APP_VERSION, time: new Date().toISOString() });
+  }
+
+  if (path === '/api/changelog' && method === 'GET') {
+    const reqUrl = new URL(request.url);
+    const forceRefresh = reqUrl.searchParams.get('refresh') === '1';
+    const data = await fetchLatestChangelog({
+      repo: env?.GITHUB_REPO,
+      currentVersion: APP_VERSION,
+      token: String(env?.GITHUB_TOKEN || '').trim(),
+      forceRefresh
+    });
+    return ok(data);
   }
 
   if (path === '/api/setup/status' && method === 'GET') {
