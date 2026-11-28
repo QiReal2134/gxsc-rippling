@@ -13,9 +13,11 @@ const FETCH_TIMEOUT_MS = 6000;
 const DB_CACHE_KEY = 'github_changelog_cache';
 
 const changelogCache = new Map();
+let apiRateLimitedUntil = 0;
 
 export function clearChangelogCache() {
   changelogCache.clear();
+  apiRateLimitedUntil = 0;
 }
 
 async function readDbChangelogCache(db, repo, currentVersion) {
@@ -333,29 +335,41 @@ export async function fetchLatestChangelog({
 
   try {
     let payload = null;
-    const latestRes = await fetchGithubJson(`${base}/releases/latest`, { fetchImpl, token });
-    if (latestRes.ok && latestRes.data && latestRes.data.tag_name) {
-      payload = buildReleasePayload(latestRes.data, repo, currentVersion, fetchedAt);
-    } else if (latestRes.status === 404) {
-      const listRes = await fetchGithubJson(`${base}/releases?per_page=1`, { fetchImpl, token });
-      if (listRes.ok && Array.isArray(listRes.data) && listRes.data.length > 0) {
-        payload = buildReleasePayload(listRes.data[0], repo, currentVersion, fetchedAt);
-      } else {
-        const commitsRes = await fetchGithubJson(`${base}/commits?per_page=5`, { fetchImpl, token });
-        if (commitsRes.ok && Array.isArray(commitsRes.data)) {
-          payload = buildCommitsPayload(commitsRes.data, repo, currentVersion, fetchedAt);
+    const skipRestApi = !token && now < apiRateLimitedUntil;
+    if (skipRestApi) {
+      payload = await fetchAtomFallback(repo, currentVersion, fetchedAt, fetchImpl);
+      if (!payload) throw new Error('GitHub Atom feed 暂不可用');
+    } else {
+      const latestRes = await fetchGithubJson(`${base}/releases/latest`, { fetchImpl, token });
+      if (latestRes.ok && latestRes.data && latestRes.data.tag_name) {
+        payload = buildReleasePayload(latestRes.data, repo, currentVersion, fetchedAt);
+      } else if (latestRes.status === 404) {
+        const listRes = await fetchGithubJson(`${base}/releases?per_page=1`, { fetchImpl, token });
+        if (listRes.ok && Array.isArray(listRes.data) && listRes.data.length > 0) {
+          payload = buildReleasePayload(listRes.data[0], repo, currentVersion, fetchedAt);
         } else {
-          payload = await fetchAtomFallback(repo, currentVersion, fetchedAt, fetchImpl);
-          if (!payload) {
-            throw new Error(`GitHub API 返回状态 ${commitsRes.status}`);
+          const commitsRes = await fetchGithubJson(`${base}/commits?per_page=5`, { fetchImpl, token });
+          if (commitsRes.ok && Array.isArray(commitsRes.data)) {
+            payload = buildCommitsPayload(commitsRes.data, repo, currentVersion, fetchedAt);
+          } else {
+            if (commitsRes.status === 403 || commitsRes.status === 429) {
+              apiRateLimitedUntil = now + CACHE_TTL_MS;
+            }
+            payload = await fetchAtomFallback(repo, currentVersion, fetchedAt, fetchImpl);
+            if (!payload) {
+              throw new Error(`GitHub API 返回状态 ${commitsRes.status}`);
+            }
           }
         }
-      }
-    } else {
-      payload = await fetchAtomFallback(repo, currentVersion, fetchedAt, fetchImpl);
-      if (!payload) {
-        const msg = latestRes.data?.message || `GitHub API 返回状态 ${latestRes.status}`;
-        throw new Error(msg);
+      } else {
+        if (latestRes.status === 403 || latestRes.status === 429) {
+          apiRateLimitedUntil = now + CACHE_TTL_MS;
+        }
+        payload = await fetchAtomFallback(repo, currentVersion, fetchedAt, fetchImpl);
+        if (!payload) {
+          const msg = latestRes.data?.message || `GitHub API 返回状态 ${latestRes.status}`;
+          throw new Error(msg);
+        }
       }
     }
 
