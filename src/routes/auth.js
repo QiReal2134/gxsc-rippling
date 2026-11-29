@@ -6,25 +6,30 @@ import { DEFAULT_USER_PERMISSIONS, computeNameColor } from '../shared/permission
 import { hashPassword, randomId, randomToken, safeTokenEqual, verifyPassword } from '../shared/crypto.js';
 import {
   MAX_PASSWORD_LEN,
-  checkAccountLockout,
+  checkAccountLockoutDb,
   checkAuthRateLimit,
   cleanupExpiredSessions,
-  clearAuthFailure,
+  clearAuthFailureDb,
   fail,
   getClientIp,
+  isLoopbackClient,
   isUniqueConstraintError,
   ok,
   readBody,
   recordAuthFailure,
-  writeAudit
+  recordAuthFailureDb,
+  sanitizeNickname,
+  writeAudit,
 } from '../shared/http.js';
+import { evaluateForbiddenWords, loadEnabledForbiddenWords } from '../shared/moderation.js';
 import { getSiteConfigRow } from '../db/config.js';
 import {
   SESSION_COOKIE,
   clearSessionCookie,
   hashSessionToken,
   makeSessionCookie,
-  normalizeStudentEmail
+  normalizeStudentEmail,
+  serializeAuthUser,
 } from '../middleware/auth.js';
 
 function buildSessionCookie(sessToken, maxAge, secureCookie, remember) {
@@ -38,6 +43,24 @@ const DUMMY_PASSWORD_HASH =
   'pbkdf2$100000$000102030405060708090a0b0c0d0e0f$000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
 
 const MAX_SESSIONS_PER_USER = 10;
+
+const RESERVED_NICKNAMES = new Set([
+  '站长',
+  '管理员',
+  '超级管理员',
+  '系统',
+  '官方',
+  '匿名',
+  '匿名同学',
+  '校内公告',
+  'admin',
+  'administrator',
+  'ownner',
+  'owner',
+  'banned',
+  'root',
+  'system',
+]);
 
 export async function handleAuthRoutes(ctx) {
   const { db, env, request, path, method, user, session, token, secureCookie } = ctx;
@@ -57,17 +80,18 @@ export async function handleAuthRoutes(ctx) {
       return fail('INVALID_CREDENTIALS', '请输入有效的学号/工号与密码', 400);
     }
 
-    /* 邮箱按 email 精确匹配避免前缀碰撞；纯学号按 student_id 匹配；演示模式兼容 admin 别名 */
+    /* 邮箱按 email 精确匹配避免前缀碰撞；纯学号按 student_id 匹配；演示模式仅对本机回环兼容 admin 别名 */
     const normalized = normalizeStudentEmail(rawAcc);
     const isDemoAdminAlias =
       env.AUTO_SEED === 'true' &&
       env.NODE_ENV !== 'production' &&
-      rawAcc.toLowerCase() === 'admin';
+      rawAcc.toLowerCase() === 'admin' &&
+      isLoopbackClient(request, env);
     const lockKey = isDemoAdminAlias
       ? '20240001'
       : (normalized.valid ? normalized.studentId : rawAcc.toLowerCase());
 
-    if (!checkAccountLockout('login', lockKey)) {
+    if (!(await checkAccountLockoutDb(db, 'login', lockKey))) {
       return fail('RATE_LIMITED', '该账号登录失败次数过多，请稍后再试', 429);
     }
 
@@ -90,14 +114,18 @@ export async function handleAuthRoutes(ctx) {
       await verifyPassword(password, DUMMY_PASSWORD_HASH);
     }
     if (!row || !pwdOk) {
-      recordAuthFailure('login', lockKey);
+      if (row) {
+        await recordAuthFailureDb(db, 'login', lockKey);
+      } else {
+        recordAuthFailure('login', lockKey);
+      }
       return fail('INVALID_CREDENTIALS', '账号或密码不正确，请核对后重试', 401);
     }
     if (row.is_banned === 1) {
       return fail('USER_BANNED', '该账号已被限制登录', 403);
     }
 
-    clearAuthFailure('login', lockKey);
+    await clearAuthFailureDb(db, 'login', lockKey);
     await cleanupExpiredSessions(db);
 
     const sessToken = randomToken();
@@ -119,30 +147,37 @@ export async function handleAuthRoutes(ctx) {
           getClientIp(request, env),
           (request.headers.get('user-agent') || '').slice(0, 180),
           expiresAt,
-          now.toISOString()
+          now.toISOString(),
         ),
       db
         .prepare(
+          /* MySQL 禁止 IN/NOT IN 子查询内使用 LIMIT（ERROR 1235），
+             必须再包一层派生表；SQLite / D1 同样接受该写法。 */
           `DELETE FROM session
            WHERE user_id = ?
              AND id NOT IN (
-               SELECT id FROM session WHERE user_id = ? ORDER BY created_at DESC LIMIT ?
+               SELECT id FROM (
+                 SELECT id FROM session WHERE user_id = ? ORDER BY created_at DESC LIMIT ?
+               ) AS keep_sessions
              )`
         )
-        .bind(row.id, row.id, MAX_SESSIONS_PER_USER)
+        .bind(row.id, row.id, MAX_SESSIONS_PER_USER),
     ]);
 
-    const authUser = {
-      id: row.id,
-      studentId: row.student_id,
-      email: row.email,
-      name: row.name,
-      role: row.role,
-      level: row.level,
-      nameColor: row.name_color,
-      badge: row.badge,
-      permissions: row.permissions
-    };
+    let latestCheckin = null;
+    if (row.last_checkin_date) {
+      latestCheckin = await db
+        .prepare(
+          `SELECT checkin_date, luck_value, daily_quote, created_at
+           FROM user_checkin
+           WHERE user_id = ?
+           ORDER BY checkin_date DESC, created_at DESC
+           LIMIT 1`
+        )
+        .bind(row.id)
+        .first();
+    }
+    const authUser = serializeAuthUser(row, latestCheckin);
 
     return ok(
       { user: authUser, expiresAt },
@@ -155,14 +190,22 @@ export async function handleAuthRoutes(ctx) {
       return fail('RATE_LIMITED', '注册请求过于频繁，请稍后再试', 429);
     }
     const body = await readBody(request);
-    const name = String(body.nickname || body.name || '').trim();
+    const name = sanitizeNickname(body.nickname || body.name || '');
     const rawAcc = String(body.account || '').trim();
     const password = String(body.password || '');
 
-    if (!name || name.length > 24) return fail('INVALID_NAME', '昵称需为 1–24 个字符', 400);
+    if (!name || name.length > 24) return fail('INVALID_NAME', '昵称需为 1–24 个有效字符', 400);
+    if (RESERVED_NICKNAMES.has(name.toLowerCase())) {
+      return fail('RESERVED_NAME', '该昵称为系统保留名称，请更换其他昵称', 400);
+    }
     if (!rawAcc || rawAcc.length > 64) return fail('INVALID_ACCOUNT', '请输入有效的学号或校园邮箱（≤64位）', 400);
     if (password.length < 8 || password.length > MAX_PASSWORD_LEN) {
       return fail('WEAK_PASSWORD', '密码长度需为 8–128 位', 400);
+    }
+
+    const nameMod = evaluateForbiddenWords(await loadEnabledForbiddenWords(db), { content: name });
+    if (nameMod.decision !== 'pass') {
+      return fail('FORBIDDEN_WORD', '昵称包含敏感或违规词汇，请更换', 400);
     }
 
     if (env.REGISTER_INVITE_CODE) {
@@ -178,14 +221,20 @@ export async function handleAuthRoutes(ctx) {
     }
     const { studentId, email, isEmail } = normalized;
 
-    if (isEmail && env.ALLOWED_EMAIL_DOMAINS) {
-      const domain = email.split('@')[1] || '';
-      const allowed = String(env.ALLOWED_EMAIL_DOMAINS)
+    const allowedDomainsRaw = String(env.ALLOWED_EMAIL_DOMAINS || '').trim();
+    if (allowedDomainsRaw) {
+      const allowed = allowedDomainsRaw
         .split(',')
         .map((d) => d.trim().toLowerCase())
         .filter(Boolean);
-      if (allowed.length && !allowed.some((d) => domain === d || domain.endsWith(`.${d}`))) {
-        return fail('INVALID_EMAIL_DOMAIN', '仅支持指定校园邮箱域名注册', 400);
+      if (allowed.length) {
+        if (!isEmail) {
+          return fail('INVALID_EMAIL_DOMAIN', '仅支持指定校园邮箱域名注册', 400);
+        }
+        const domain = email.split('@')[1] || '';
+        if (!allowed.some((d) => domain === d || domain.endsWith(`.${d}`))) {
+          return fail('INVALID_EMAIL_DOMAIN', '仅支持指定校园邮箱域名注册', 400);
+        }
       }
     }
 
@@ -212,7 +261,7 @@ export async function handleAuthRoutes(ctx) {
     const nameColor = computeNameColor('user', 1);
     const sessToken = randomToken();
     const sessTokenHash = await hashSessionToken(sessToken);
-    const maxAge = 14 * 86400;
+    const maxAge = body.remember === false ? 86400 : 14 * 86400;
     const expiresAt = new Date(now.getTime() + maxAge * 1000).toISOString();
 
     try {
@@ -236,8 +285,8 @@ export async function handleAuthRoutes(ctx) {
             getClientIp(request, env),
             (request.headers.get('user-agent') || '').slice(0, 180),
             expiresAt,
-            nowIso
-          )
+            nowIso,
+          ),
       ]);
     } catch (regErr) {
       if (isUniqueConstraintError(regErr)) {
@@ -248,17 +297,23 @@ export async function handleAuthRoutes(ctx) {
 
     await writeAudit(db, { id: uid, name }, 'register', 'user', uid, `新用户注册：${name} (${studentId})`);
 
-    const authUser = {
+    const authUser = serializeAuthUser({
       id: uid,
-      studentId,
+      student_id: studentId,
       email,
       name,
       role: 'user',
       level: 1,
-      nameColor,
+      exp: 0,
+      name_color: nameColor,
       badge: null,
-      permissions: DEFAULT_USER_PERMISSIONS.toString()
-    };
+      special_title: null,
+      is_banned: 0,
+      last_checkin_date: null,
+      checkin_streak: 0,
+      total_checkins: 0,
+      permissions: DEFAULT_USER_PERMISSIONS.toString(),
+    });
 
     return ok(
       { user: authUser, expiresAt },
@@ -271,7 +326,7 @@ export async function handleAuthRoutes(ctx) {
     if (!checkAuthRateLimit(request, 'password', 20, env)) {
       return fail('RATE_LIMITED', '修改密码请求过于频繁，请稍后再试', 429);
     }
-    if (!checkAccountLockout('password', user.id)) {
+    if (!(await checkAccountLockoutDb(db, 'password', user.id))) {
       return fail('RATE_LIMITED', '修改密码失败次数过多，请稍后再试', 429);
     }
     const body = await readBody(request);
@@ -289,10 +344,10 @@ export async function handleAuthRoutes(ctx) {
 
     const row = await db.prepare('SELECT id, password_hash FROM user WHERE id = ?').bind(user.id).first();
     if (!row || !(await verifyPassword(oldPassword, row.password_hash))) {
-      recordAuthFailure('password', user.id);
+      await recordAuthFailureDb(db, 'password', user.id);
       return fail('INVALID_PASSWORD', '当前密码不正确', 401);
     }
-    clearAuthFailure('password', user.id);
+    await clearAuthFailureDb(db, 'password', user.id);
 
     const nextHash = await hashPassword(newPassword);
     const now = new Date();
@@ -316,8 +371,8 @@ export async function handleAuthRoutes(ctx) {
           getClientIp(request, env),
           (request.headers.get('user-agent') || '').slice(0, 180),
           expiresAt,
-          nowIso
-        )
+          nowIso,
+        ),
     ]);
     await writeAudit(db, user, 'change_password', 'user', user.id, '用户修改登录密码并轮换会话令牌');
     return ok(
@@ -336,3 +391,4 @@ export async function handleAuthRoutes(ctx) {
 
   return null;
 }
+

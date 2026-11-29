@@ -3,11 +3,11 @@
    支持：标题 H1-H6、加粗、斜体、删除线、行内代码、围栏代码块、引用、
          有序/无序/任务列表、表格、分割线、安全链接与图片
    ========================================================================== */
-(function () {
+(() => {
   'use strict';
 
   function escHtml(str) {
-    return String(str == null ? '' : str)
+    return String(str === null || str === undefined ? '' : str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -15,47 +15,86 @@
       .replace(/'/g, '&#39;');
   }
 
-  function sanitizeUrl(raw) {
+  const TOKEN_CHAR_RE = /[\uE000\uE001]/g;
+  const UNSAFE_URL_CHAR_RE = /[\x00-\x20\x7F<>"'`\uE000\uE001]/;
+
+  function sanitizeUrl(raw, forImage = false) {
     const s = String(raw || '').trim();
-    if (!s) return '';
+    if (!s || UNSAFE_URL_CHAR_RE.test(s)) return '';
+    if (forImage) {
+      if (/^https:\/\//i.test(s)) return s;
+      if (/^\/(?!\/|api(?:\/|$|\?))/i.test(s)) return s;
+      return '';
+    }
     if (/^https?:\/\//i.test(s)) return s;
     if (/^\/(?!\/)/.test(s)) return s;
     if (s.startsWith('#')) return s;
     return '';
   }
 
+  function stripTokenMarkers(str) {
+    return String(str || '').replace(/\uE000(?:CODE|IMG|LINK|ESC)\d+\uE001/g, '').replace(TOKEN_CHAR_RE, '');
+  }
+
+  function extractEscapes(str, escTokens) {
+    return str.replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g, (_, ch) => {
+      const idx = escTokens.length;
+      escTokens.push(escHtml(ch));
+      return '\uE000ESC' + idx + '\uE001';
+    });
+  }
+
+  function restoreEscapes(str, escTokens) {
+    if (!str || !escTokens) return String(str || '');
+    return str.replace(/\uE000ESC(\d+)\uE001/g, (_, idx) => escTokens[Number(idx)] || '');
+  }
+
   function renderInline(raw) {
     const codeTokens = [];
-    let text = String(raw || '').replace(/[\uE000\uE001]/g, '').replace(/`([^`\n]+)`/g, (_, code) => {
+    const escTokens = [];
+    let text = String(raw || '').replace(TOKEN_CHAR_RE, '').replace(/`([^`\n]+)`/g, (_, code) => {
       const idx = codeTokens.length;
       codeTokens.push('<code>' + escHtml(code) + '</code>');
       return '\uE000CODE' + idx + '\uE001';
     });
+    text = extractEscapes(text, escTokens);
 
     const imgTokens = [];
     const linkTokens = [];
-    /* 图片 ![alt](url)，支持 URL 含成对括号 */
-    text = text.replace(/!\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)/g, (_, alt, url, title) => {
-      const safe = sanitizeUrl(url);
-      if (!safe) return alt || url;
+    /* 图片 ![alt](url)，支持 URL 含成对括号；禁止属性内混入占位符防范属性逃逸 XSS，外链图片强制 https 且禁 /api 触发限流 */
+    text = text.replace(/!\[([^\][\n]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)/g, (_, alt, url, title) => {
+      const safe = sanitizeUrl(url, true);
+      const cleanAlt = stripTokenMarkers(restoreEscapes(alt, escTokens));
+      if (!safe) return cleanAlt;
+      const cleanTitle = stripTokenMarkers(restoreEscapes(title, escTokens));
       const idx = imgTokens.length;
-      const tAttr = title ? ' title="' + escHtml(title) + '"' : '';
+      const tAttr = cleanTitle ? ' title="' + escHtml(cleanTitle) + '"' : '';
       imgTokens.push(
-        '<img src="' + escHtml(safe) + '" alt="' + escHtml(alt) + '"' + tAttr + ' loading="lazy" decoding="async" referrerpolicy="no-referrer">'
+        '<img src="' + escHtml(safe) + '" alt="' + escHtml(cleanAlt) + '"' + tAttr + ' loading="lazy" decoding="async" referrerpolicy="no-referrer">'
       );
       return '\uE000IMG' + idx + '\uE001';
     });
 
-    /* 链接 [label](url)，支持 URL 含成对括号及嵌套图片 */
-    text = text.replace(/\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)/g, (_, label, url, title) => {
-      const safe = sanitizeUrl(url);
+    /* 链接 [label](url)，支持 URL 含成对括号及嵌套图片；URL 与 title 严禁含占位符避免属性闭合逃逸 */
+    text = text.replace(/\[([^\][\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)/g, (_, label, url, title) => {
+      if (TOKEN_CHAR_RE.test(title || '')) {
+        TOKEN_CHAR_RE.lastIndex = 0;
+        return label;
+      }
+      TOKEN_CHAR_RE.lastIndex = 0;
+      const safe = sanitizeUrl(url, false);
       if (!safe) return label;
+      const cleanTitle = stripTokenMarkers(restoreEscapes(title, escTokens));
       const idx = linkTokens.length;
-      const tAttr = title ? ' title="' + escHtml(title) + '"' : '';
+      const tAttr = cleanTitle ? ' title="' + escHtml(cleanTitle) + '"' : '';
       const isExternal = /^https?:\/\//i.test(safe);
       const relAttr = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
+      let innerHtml = renderInlineNoLinks(label, escTokens);
+      innerHtml = innerHtml.replace(/\uE000IMG(\d+)\uE001/g, (__, i) => imgTokens[Number(i)] || '');
+      innerHtml = innerHtml.replace(/\uE000CODE(\d+)\uE001/g, (__, i) => codeTokens[Number(i)] || '');
+      innerHtml = restoreEscapes(innerHtml, escTokens);
       linkTokens.push(
-        '<a href="' + escHtml(safe) + '"' + tAttr + relAttr + '>' + renderInlineNoLinks(label) + '</a>'
+        '<a href="' + escHtml(safe) + '"' + tAttr + relAttr + '>' + innerHtml + '</a>'
       );
       return '\uE000LINK' + idx + '\uE001';
     });
@@ -63,20 +102,28 @@
     text = escHtml(text);
     text = applyInlineStyles(text);
 
-    text = text.replace(/\uE000LINK(\d+)\uE001/g, (_, idx) => linkTokens[Number(idx)] || '');
     text = text.replace(/\uE000IMG(\d+)\uE001/g, (_, idx) => imgTokens[Number(idx)] || '');
     text = text.replace(/\uE000CODE(\d+)\uE001/g, (_, idx) => codeTokens[Number(idx)] || '');
+    text = text.replace(/\uE000LINK(\d+)\uE001/g, (_, idx) => linkTokens[Number(idx)] || '');
+    text = restoreEscapes(text, escTokens);
     return text;
   }
 
-  function renderInlineNoLinks(raw) {
-    return applyInlineStyles(escHtml(raw));
+  function renderInlineNoLinks(raw, sharedEscTokens) {
+    if (sharedEscTokens) {
+      return applyInlineStyles(escHtml(raw));
+    }
+    const escTokens = [];
+    const text = extractEscapes(String(raw || '').replace(TOKEN_CHAR_RE, ''), escTokens);
+    return restoreEscapes(applyInlineStyles(escHtml(text)), escTokens);
   }
 
   function applyInlineStyles(escaped) {
     return escaped
+      .replace(/\*\*\*([^*\n]+)\*\*\*/g, '<strong><em>$1</em></strong>')
+      .replace(/(^|[^a-zA-Z0-9_])___([^_\n]+)___(?![a-zA-Z0-9_])/g, '$1<strong><em>$2</em></strong>')
       .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
+      .replace(/(^|[^a-zA-Z0-9_])__([^_\n]+)__(?![a-zA-Z0-9_])/g, '$1<strong>$2</strong>')
       .replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
       .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
       .replace(/(^|[^a-zA-Z0-9_])_([^_\n]+)_(?![a-zA-Z0-9_])/g, '$1<em>$2</em>');
@@ -106,9 +153,11 @@
       const line = lines[i];
 
       /* 1. 围栏代码块 ```lang */
-      const fenceMatch = line.match(/^\s*```([a-zA-Z0-9_-]*)\s*$/);
+      const fenceMatch = line.match(/^\s*```([^\n]*)$/);
       if (fenceMatch) {
-        const lang = fenceMatch[1] || '';
+        const info = (fenceMatch[1] || '').trim();
+        const rawLang = info ? info.split(/\s+/)[0] : '';
+        const lang = rawLang.replace(/[^a-zA-Z0-9_-]/g, '');
         const codeLines = [];
         i += 1;
         while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
@@ -128,7 +177,7 @@
       }
 
       /* 3. 分割线 --- / *** / ___ */
-      if (/^\s*(?:---+|===+|\*\*\*+|___+)\s*$/.test(line) && !/^=+$/.test(line.trim())) {
+      if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
         out.push('<hr>');
         i += 1;
         continue;
@@ -152,8 +201,8 @@
           rows.push(parseTableCells(lines[i]));
           i += 1;
         }
-        let tbl = '<div class="md-table-wrap"><table><thead><tr>' +
-          headers.map((h) => '<th>' + renderInline(h) + '</th>').join('') +
+        let tbl = '<div class="md-table-wrap" role="region" aria-label="表格" tabindex="0"><table><thead><tr>' +
+          headers.map((h) => '<th scope="col">' + renderInline(h) + '</th>').join('') +
           '</tr></thead>';
         if (rows.length) {
           tbl += '<tbody>' + rows.map((r) =>
@@ -189,7 +238,7 @@
             const checked = taskMatch[1].toLowerCase() === 'x';
             items.push(
               '<li class="md-task-item"><input type="checkbox" disabled' +
-              (checked ? ' checked' : '') + '> <span>' + renderInline(taskMatch[2]) + '</span></li>'
+              (checked ? ' checked' : '') + ' aria-label="' + (checked ? '已完成任务' : '未完成任务') + '"> <span>' + renderInline(taskMatch[2]) + '</span></li>'
             );
           } else {
             items.push('<li>' + renderInline(itemText) + '</li>');
@@ -221,7 +270,7 @@
         !/^\s*>\s?/.test(lines[i]) &&
         !/^\s*[-*+]\s+/.test(lines[i]) &&
         !/^\s*\d+\.\s+/.test(lines[i]) &&
-        !/^\s*(?:---+|===+|\*\*\*+|___+)\s*$/.test(lines[i])
+        !/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(lines[i])
       ) {
         if (lines[i].includes('|') && i + 1 < lines.length && isTableDivider(lines[i + 1])) {
           break;
@@ -238,14 +287,16 @@
   function stripMarkdown(markdown) {
     return String(markdown || '')
       .replace(/```[\s\S]*?```/g, ' [代码] ')
-      .replace(/!\[([^\]]*)\]\([^)]+\)/g, (_, alt) => (alt ? '[图片: ' + alt + ']' : '[图片]'))
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/!\[([^\][\n]*)\]\((?:[^()\s]|\([^()\s]*\))+(?:\s+"[^"]*")?\)/g, (_, alt) => (alt ? '[图片: ' + alt + ']' : '[图片]'))
+      .replace(/\[([^\][\n]+)\]\((?:[^()\s]|\([^()\s]*\))+(?:\s+"[^"]*")?\)/g, '$1')
       .replace(/^\s{0,3}#{1,6}\s+/gm, '')
       .replace(/^\s{0,3}>\s?/gm, '')
       .replace(/^\s*[-*+]\s+\[(?: |x|X)\]\s+/gm, '')
       .replace(/^\s*[-*+]\s+/gm, '• ')
       .replace(/^\s*\d+\.\s+/gm, '')
-      .replace(/(\*\*|__|~~|`|\*|_)/g, '')
+      .replace(/(^|[^a-zA-Z0-9_])_{1,3}([^_\n]+?)_{1,3}(?![a-zA-Z0-9_])/g, '$1$2')
+      .replace(/(\*{1,3}|~~|`)/g, '')
+      .replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g, '$1')
       .replace(/\n{2,}/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -253,6 +304,6 @@
 
   window.Markdown = {
     render: renderMarkdown,
-    strip: stripMarkdown
+    strip: stripMarkdown,
   };
 })();

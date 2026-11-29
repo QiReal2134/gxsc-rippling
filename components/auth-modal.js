@@ -30,14 +30,20 @@
       busy: '登录中…',
       get note() {
         return isDemoEnabled() ? '演示账号：20240001 / admin123456（点击填入）' : '';
-      }
+      },
     },
     register: {
       title: '注册',
       submit: '注册',
       busy: '注册中…',
-      note: ''
-    }
+      note: '',
+    },
+    password: {
+      title: '修改密码',
+      submit: '保存新密码',
+      busy: '提交中…',
+      note: '',
+    },
   };
 
   function escapeHtml(str) {
@@ -49,7 +55,7 @@
     if (dialog) return dialog;
 
     dialog = document.createElement('dialog');
-    dialog.className = 'auth-dialog';
+    dialog.className = 'auth-dialog t-dialog--default';
     dialog.id = 'authDialog';
     dialog.setAttribute('aria-modal', 'true');
     dialog.setAttribute('aria-labelledby', 'authTitle');
@@ -57,29 +63,26 @@
 
     const noteAttr = isDemoEnabled() ? ' role="button" tabindex="0" style="cursor:pointer"' : ' hidden';
     dialog.innerHTML = `
-      <div class="auth-card">
+      <div class="auth-card t-dialog">
         <div class="auth-bar">
           <span class="auth-identity">
             <span class="auth-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 19V9l8-4 8 4v10M9 19v-5a3 3 0 0 1 6 0v5"/>
-              </svg>
+              <img src="/logo.svg" alt="" width="28" height="28">
             </span>
-            <span>西街口</span>
+            <span id="authBrandName">${escapeHtml(window.Api?.config?.siteName || '三初校园墙')}</span>
           </span>
           <div class="auth-tools">
-            <button class="ds-icon-btn theme-btn" type="button" aria-label="切换深浅色主题" aria-pressed="false">
-              <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M20 14.4A8.2 8.2 0 0 1 9.6 4a8.4 8.4 0 1 0 10.4 10.4z"/>
+            <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square theme-btn" type="button" aria-label="切换深浅色主题" aria-pressed="false">
+              <svg class="i-moon t-icon t-icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path stroke="currentColor" stroke-width="2" d="M20.54 14.85A8.1 8.1 0 0 1 19 15a8 8 0 0 1-8-8c0-1.46.32-2.82 1-4a9 9 0 1 0 8.54 11.85Z"/>
               </svg>
-              <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="4"/>
-                <path d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/>
+              <svg class="i-sun t-icon t-icon-sunny" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm-5 9v1m0-20v1M3 12H2m20 0h-1M5.64 18.36l-.71.71M19.07 4.93l-.71.71M5.64 5.64l-.71-.71m14.14 14.14-.71-.71"/>
               </svg>
             </button>
-            <button class="ds-icon-btn" type="button" data-auth-close aria-label="关闭弹窗">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-                <path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>
+            <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square" type="button" data-auth-close aria-label="关闭弹窗">
+              <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-close" aria-hidden="true">
+                <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M16.95 7.05 12 12m0 0-4.95 4.95M12 12l4.95 4.95M12 12 7.05 7.05"/>
               </svg>
             </button>
           </div>
@@ -89,67 +92,67 @@
           <h2 id="authTitle">登录</h2>
         </div>
 
-        <div class="ds-seg auth-tabs" role="tablist" aria-label="认证方式">
-          <button type="button" role="tab" id="tabLogin" data-auth-tab="login" aria-selected="true" aria-controls="authLoginForm" tabindex="0">登录</button>
-          <button type="button" role="tab" id="tabRegister" data-auth-tab="register" aria-selected="false" aria-controls="authRegisterForm" tabindex="-1">注册</button>
+        <div class="t-radio-group t-radio-group--filled auth-tabs" role="tablist" aria-label="认证方式">
+          <button type="button" class="t-radio-button" role="tab" id="tabLogin" data-auth-tab="login" aria-selected="true" aria-controls="authLoginForm" tabindex="0"><span class="t-radio-button__label">登录</span></button>
+          <button type="button" class="t-radio-button" role="tab" id="tabRegister" data-auth-tab="register" aria-selected="false" aria-controls="authRegisterForm" tabindex="-1"><span class="t-radio-button__label">注册</span></button>
         </div>
 
         <form class="auth-form" id="authLoginForm" role="tabpanel" aria-labelledby="tabLogin" novalidate>
           <div class="ds-field">
             <label class="ds-label" for="loginAccount">学号 / 邮箱</label>
-            <input class="ds-input" id="loginAccount" name="account" type="text" maxlength="64" placeholder="学号或邮箱" autocomplete="username">
+            <input class="t-input t-input--native" id="loginAccount" name="account" type="text" maxlength="64" placeholder="学号或邮箱" autocomplete="username">
             <p class="err" id="loginAccountErr" role="alert">请输入账号</p>
           </div>
           <div class="ds-field">
             <label class="ds-label" for="loginPassword">密码</label>
             <div class="auth-input-wrap">
-              <input class="ds-input" id="loginPassword" name="password" type="password" maxlength="128" placeholder="密码" autocomplete="current-password">
-              <button class="ds-icon-btn auth-eye" type="button" data-pwd-toggle="loginPassword" aria-label="显示密码" aria-pressed="false">
-                <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M2.8 12S6.4 5.8 12 5.8 21.2 12 21.2 12 17.6 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.9"/>
+              <input class="t-input t-input--native" id="loginPassword" name="password" type="password" maxlength="128" placeholder="密码" autocomplete="current-password">
+              <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square auth-eye" type="button" data-pwd-toggle="loginPassword" aria-label="显示密码" aria-pressed="false">
+                <svg class="eye-on t-icon t-icon-browse" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M12 4C6.87 4 2.52 7.36 1.04 12 2.52 16.64 6.87 20 12 20s9.48-3.36 10.96-8C21.48 7.36 17.13 4 12 4Zm4 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/>
                 </svg>
-                <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none">
-                  <path d="M4 4l16 16"/><path d="M9.9 5.2A9.6 9.6 0 0 1 12 4.9c5.6 0 9.2 6.2 9.2 6.2a17 17 0 0 1-2.3 3.1"/><path d="M6.6 7.5A17 17 0 0 0 2.8 11.1s3.6 6.2 9.2 6.2c1.3 0 2.5-.3 3.6-.8"/>
+                <svg class="eye-off t-icon t-icon-browse-off" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="display:none">
+                  <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M13.18 8.18a4 4 0 0 1 2.64 2.64m5.47 4.47c.72-.99 1.29-2.1 1.67-3.29C21.48 7.36 17.13 4 12 4c-.63 0-1.25.05-1.85.15M5.81 5.81A11.8 11.8 0 0 0 1.04 12C2.52 16.64 6.87 20 12 20c2.28 0 4.4-.66 6.19-1.81L5.81 5.81ZM8 12c0-1.1.45-2.1 1.17-2.83l5.66 5.66A4 4 0 0 1 8 12ZM21 21 3 3"/>
                 </svg>
               </button>
             </div>
             <p class="err" id="loginPasswordErr" role="alert">请输入密码</p>
           </div>
           <div class="auth-row">
-            <label class="ds-check"><input type="checkbox" id="loginRemember" name="remember" checked>保持登录</label>
+            <label class="t-checkbox"><input type="checkbox" class="t-checkbox__former" id="loginRemember" name="remember" checked><span class="t-checkbox__input"></span><span class="t-checkbox__label">保持登录</span></label>
             <button class="auth-link-btn" type="button" data-auth-forgot>忘记密码</button>
           </div>
-          <button class="ds-btn ds-btn--primary ds-btn--block" type="submit" id="loginSubmitBtn">登录</button>
+          <button class="t-button t-button--variant-base t-button--theme-primary t-button--block" type="submit" id="loginSubmitBtn"><span class="t-button__text">登录</span></button>
           <div class="auth-or">或</div>
-          <button class="ds-btn ds-btn--outline ds-btn--block" type="button" data-auth-sso>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="4" y="10.5" width="16" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/>
+          <button class="t-button t-button--variant-outline t-button--theme-default t-button--block" type="button" data-auth-sso>
+            <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-secured" aria-hidden="true">
+              <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M3 4.65V12c0 7.35 9 10.5 9 10.5s9-3.15 9-10.5V4.65L12 1.5 3 4.65Zm5.17 6.52L11 14l5.66-5.66"/>
             </svg>
-            校园统一认证
+            <span class="t-button__text">校园统一认证</span>
           </button>
         </form>
 
         <form class="auth-form" id="authRegisterForm" role="tabpanel" aria-labelledby="tabRegister" novalidate hidden>
           <div class="ds-field">
             <label class="ds-label" for="regNickname">昵称</label>
-            <input class="ds-input" id="regNickname" name="nickname" type="text" maxlength="24" placeholder="昵称" autocomplete="nickname">
+            <input class="t-input t-input--native" id="regNickname" name="nickname" type="text" maxlength="24" placeholder="昵称" autocomplete="nickname">
             <p class="err" id="regNicknameErr" role="alert">请输入昵称</p>
           </div>
           <div class="ds-field">
             <label class="ds-label" for="regAccount">学号 / 邮箱</label>
-            <input class="ds-input" id="regAccount" name="account" type="text" maxlength="64" placeholder="学号或邮箱" autocomplete="username">
+            <input class="t-input t-input--native" id="regAccount" name="account" type="text" maxlength="64" placeholder="学号或邮箱" autocomplete="username">
             <p class="err" id="regAccountErr" role="alert">请输入账号</p>
           </div>
           <div class="ds-field">
             <label class="ds-label" for="regPassword">密码</label>
             <div class="auth-input-wrap">
-              <input class="ds-input" id="regPassword" name="password" type="password" maxlength="128" placeholder="至少 8 位" autocomplete="new-password">
-              <button class="ds-icon-btn auth-eye" type="button" data-pwd-toggle="regPassword" aria-label="显示密码" aria-pressed="false">
-                <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M2.8 12S6.4 5.8 12 5.8 21.2 12 21.2 12 17.6 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="2.9"/>
+              <input class="t-input t-input--native" id="regPassword" name="password" type="password" maxlength="128" placeholder="至少 8 位" autocomplete="new-password">
+              <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square auth-eye" type="button" data-pwd-toggle="regPassword" aria-label="显示密码" aria-pressed="false">
+                <svg class="eye-on t-icon t-icon-browse" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M12 4C6.87 4 2.52 7.36 1.04 12 2.52 16.64 6.87 20 12 20s9.48-3.36 10.96-8C21.48 7.36 17.13 4 12 4Zm4 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/>
                 </svg>
-                <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none">
-                  <path d="M4 4l16 16"/><path d="M9.9 5.2A9.6 9.6 0 0 1 12 4.9c5.6 0 9.2 6.2 9.2 6.2a17 17 0 0 1-2.3 3.1"/><path d="M6.6 7.5A17 17 0 0 0 2.8 11.1s3.6 6.2 9.2 6.2c1.3 0 2.5-.3 3.6-.8"/>
+                <svg class="eye-off t-icon t-icon-browse-off" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="display:none">
+                  <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M13.18 8.18a4 4 0 0 1 2.64 2.64m5.47 4.47c.72-.99 1.29-2.1 1.67-3.29C21.48 7.36 17.13 4 12 4c-.63 0-1.25.05-1.85.15M5.81 5.81A11.8 11.8 0 0 0 1.04 12C2.52 16.64 6.87 20 12 20c2.28 0 4.4-.66 6.19-1.81L5.81 5.81ZM8 12c0-1.1.45-2.1 1.17-2.83l5.66 5.66A4 4 0 0 1 8 12ZM21 21 3 3"/>
                 </svg>
               </button>
             </div>
@@ -157,14 +160,38 @@
           </div>
           <div class="ds-field">
             <label class="ds-label" for="regConfirm">确认密码</label>
-            <input class="ds-input" id="regConfirm" name="confirm" type="password" maxlength="128" placeholder="再次输入" autocomplete="new-password">
+            <input class="t-input t-input--native" id="regConfirm" name="confirm" type="password" maxlength="128" placeholder="再次输入" autocomplete="new-password">
             <p class="err" id="regConfirmErr" role="alert">两次密码不一致</p>
           </div>
+          <div class="ds-field" id="regInviteField"${window.Api?.inviteRequired ? '' : ' hidden'}>
+            <label class="ds-label" for="regInviteCode">注册邀请码</label>
+            <input class="t-input t-input--native" id="regInviteCode" name="inviteCode" type="text" maxlength="64" placeholder="请输入校园注册邀请码" autocomplete="off">
+            <p class="err" id="regInviteCodeErr" role="alert">请输入注册邀请码</p>
+          </div>
           <div class="ds-field">
-            <label class="ds-check" for="regAgree"><input type="checkbox" id="regAgree" name="agree">同意《社区公约》</label>
+            <label class="t-checkbox" for="regAgree"><input type="checkbox" class="t-checkbox__former" id="regAgree" name="agree"><span class="t-checkbox__input"></span><span class="t-checkbox__label">同意《社区公约》</span></label>
             <p class="err" id="regAgreeErr" role="alert">请先同意社区公约</p>
           </div>
-          <button class="ds-btn ds-btn--primary ds-btn--block" type="submit" id="regSubmitBtn">注册</button>
+          <button class="t-button t-button--variant-base t-button--theme-primary t-button--block" type="submit" id="regSubmitBtn"><span class="t-button__text">注册</span></button>
+        </form>
+
+        <form class="auth-form" id="authPasswordForm" novalidate hidden>
+          <div class="ds-field">
+            <label class="ds-label" for="pwdCurrent">当前密码</label>
+            <input class="t-input t-input--native" id="pwdCurrent" name="oldPassword" type="password" maxlength="128" placeholder="请输入当前密码" autocomplete="current-password">
+            <p class="err" id="pwdCurrentErr" role="alert">请输入当前密码</p>
+          </div>
+          <div class="ds-field">
+            <label class="ds-label" for="pwdNew">新密码</label>
+            <input class="t-input t-input--native" id="pwdNew" name="newPassword" type="password" maxlength="128" placeholder="至少 8 位，区别于旧密码" autocomplete="new-password">
+            <p class="err" id="pwdNewErr" role="alert">新密码需为 8–128 位且不同于当前密码</p>
+          </div>
+          <div class="ds-field">
+            <label class="ds-label" for="pwdConfirm">确认新密码</label>
+            <input class="t-input t-input--native" id="pwdConfirm" name="confirmPassword" type="password" maxlength="128" placeholder="再次输入新密码" autocomplete="new-password">
+            <p class="err" id="pwdConfirmErr" role="alert">两次输入的新密码不一致</p>
+          </div>
+          <button class="t-button t-button--variant-base t-button--theme-primary t-button--block" type="submit" id="pwdSubmitBtn"><span class="t-button__text">保存新密码</span></button>
         </form>
 
         <div class="auth-foot" id="authFoot">
@@ -203,6 +230,13 @@
     });
   }
 
+  function setBtnLabel(btn, text) {
+    if (!btn) return;
+    const span = btn.querySelector('.t-button__text');
+    if (span) span.textContent = text;
+    else btn.textContent = text;
+  }
+
   function clearErrors() {
     if (!dialog) return;
     dialog.querySelectorAll('.err.on').forEach((el) => el.classList.remove('on'));
@@ -212,13 +246,18 @@
     });
     const lBtn = dialog.querySelector('#loginSubmitBtn');
     const rBtn = dialog.querySelector('#regSubmitBtn');
+    const pBtn = dialog.querySelector('#pwdSubmitBtn');
     if (lBtn) {
       lBtn.disabled = false;
-      lBtn.textContent = COPY.login.submit;
+      setBtnLabel(lBtn, COPY.login.submit);
     }
     if (rBtn) {
       rBtn.disabled = false;
-      rBtn.textContent = COPY.register.submit;
+      setBtnLabel(rBtn, COPY.register.submit);
+    }
+    if (pBtn) {
+      pBtn.disabled = false;
+      setBtnLabel(pBtn, COPY.password.submit);
     }
     const note = dialog.querySelector('#authNote');
     if (note) {
@@ -238,30 +277,49 @@
     }
   }
 
+  function getFirstFieldSelector(mode) {
+    if (mode === 'password') return '#pwdCurrent';
+    return mode === 'login' ? '#loginAccount' : '#regNickname';
+  }
+
   function renderMode(mode, focusFirstField) {
     submitSeq += 1;
-    currentMode = mode === 'register' ? 'register' : 'login';
+    const wantPwd = mode === 'password' && Boolean(window.Api?.user);
+    if (wantPwd) {
+      currentMode = 'password';
+    } else {
+      currentMode = mode === 'register' ? 'register' : 'login';
+    }
     buildDialog();
     resetPasswordToggles();
     clearErrors();
 
     const isLogin = currentMode === 'login';
+    const isReg = currentMode === 'register';
+    const isPwd = currentMode === 'password';
     const copy = COPY[currentMode];
 
+    const tabsWrap = dialog.querySelector('.auth-tabs');
+    const footWrap = dialog.querySelector('#authFoot');
     const tabLogin = dialog.querySelector('#tabLogin');
     const tabRegister = dialog.querySelector('#tabRegister');
     dialog.querySelector('#authTitle').textContent = copy.title;
+    if (tabsWrap) tabsWrap.hidden = isPwd;
+    if (footWrap) footWrap.hidden = isPwd;
     tabLogin.setAttribute('aria-selected', isLogin ? 'true' : 'false');
     tabLogin.setAttribute('tabindex', isLogin ? '0' : '-1');
-    tabRegister.setAttribute('aria-selected', isLogin ? 'false' : 'true');
-    tabRegister.setAttribute('tabindex', isLogin ? '-1' : '0');
+    tabRegister.setAttribute('aria-selected', isReg ? 'true' : 'false');
+    tabRegister.setAttribute('tabindex', isReg ? '0' : '-1');
     dialog.querySelector('#authLoginForm').hidden = !isLogin;
-    dialog.querySelector('#authRegisterForm').hidden = isLogin;
+    dialog.querySelector('#authRegisterForm').hidden = !isReg;
+    dialog.querySelector('#authPasswordForm').hidden = !isPwd;
+    const inviteField = dialog.querySelector('#regInviteField');
+    if (inviteField) inviteField.hidden = !(window.Api && window.Api.inviteRequired);
     dialog.querySelector('#authFootText').textContent = isLogin ? '没有账号？' : '已有账号？';
     dialog.querySelector('#authSwitchBtn').textContent = isLogin ? '注册' : '登录';
 
     if (focusFirstField && dialog.open) {
-      const target = dialog.querySelector(isLogin ? '#loginAccount' : '#regNickname');
+      const target = dialog.querySelector(getFirstFieldSelector(currentMode));
       if (target && window.matchMedia('(min-width: 761px)').matches) {
         requestAnimationFrame(() => target.focus());
       }
@@ -431,7 +489,7 @@
 
       const mySeq = ++submitSeq;
       btn.disabled = true;
-      btn.textContent = COPY.login.busy;
+      setBtnLabel(btn, COPY.login.busy);
 
       try {
         if (!window.Api || !window.Api.isOnline) {
@@ -441,7 +499,7 @@
         const res = await window.Api.post('/api/auth/login', {
           account: acc.value.trim(),
           password: pwd.value,
-          remember: rem ? rem.checked : true
+          remember: rem ? rem.checked : true,
         });
         if (mySeq !== submitSeq) return;
         if (!res?.data?.user) {
@@ -457,7 +515,7 @@
       } finally {
         if (mySeq === submitSeq) {
           btn.disabled = false;
-          btn.textContent = COPY.login.submit;
+          setBtnLabel(btn, COPY.login.submit);
         }
       }
     });
@@ -471,7 +529,9 @@
       const acc = dialog.querySelector('#regAccount');
       const pwd = dialog.querySelector('#regPassword');
       const cfm = dialog.querySelector('#regConfirm');
+      const inv = dialog.querySelector('#regInviteCode');
       const agr = dialog.querySelector('#regAgree');
+      const inviteNeeded = Boolean(window.Api?.inviteRequired);
 
       let first = null;
       const check = (el, errId, bad) => {
@@ -481,6 +541,9 @@
       check(acc, 'regAccountErr', acc.value.trim() === '');
       check(pwd, 'regPasswordErr', pwd.value.length < 8);
       check(cfm, 'regConfirmErr', cfm.value === '' || cfm.value !== pwd.value);
+      if (inviteNeeded && inv) {
+        check(inv, 'regInviteCodeErr', inv.value.trim() === '');
+      }
       check(agr, 'regAgreeErr', !agr.checked);
       if (first) {
         first.focus();
@@ -489,18 +552,22 @@
 
       const mySeq = ++submitSeq;
       btn.disabled = true;
-      btn.textContent = COPY.register.busy;
+      setBtnLabel(btn, COPY.register.busy);
 
       try {
         if (!window.Api || !window.Api.isOnline) {
           setNoteWarn('当前为本地文件离线预览；运行 npm start 后即可注册真实账号。');
           return;
         }
-        const res = await window.Api.post('/api/auth/register', {
+        const payload = {
           nickname: nick.value.trim(),
           account: acc.value.trim(),
-          password: pwd.value
-        });
+          password: pwd.value,
+        };
+        if (inv && inv.value.trim()) {
+          payload.inviteCode = inv.value.trim();
+        }
+        const res = await window.Api.post('/api/auth/register', payload);
         if (mySeq !== submitSeq) return;
         if (!res?.data?.user) {
           setNoteWarn('注册响应异常，请重试');
@@ -516,7 +583,60 @@
       } finally {
         if (mySeq === submitSeq) {
           btn.disabled = false;
-          btn.textContent = COPY.register.submit;
+          setBtnLabel(btn, COPY.register.submit);
+        }
+      }
+    });
+
+    /* 修改密码提交（连接 /api/auth/password） */
+    dialog.querySelector('#authPasswordForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = dialog.querySelector('#pwdSubmitBtn');
+      if (btn.disabled) return;
+      const cur = dialog.querySelector('#pwdCurrent');
+      const nxt = dialog.querySelector('#pwdNew');
+      const cfm = dialog.querySelector('#pwdConfirm');
+
+      let first = null;
+      const check = (el, errId, bad) => {
+        if (markField(el, errId, bad) && !first) first = el;
+      };
+      check(cur, 'pwdCurrentErr', cur.value === '');
+      check(nxt, 'pwdNewErr', nxt.value.length < 8 || nxt.value === cur.value);
+      check(cfm, 'pwdConfirmErr', cfm.value === '' || cfm.value !== nxt.value);
+      if (first) {
+        first.focus();
+        return;
+      }
+
+      const mySeq = ++submitSeq;
+      btn.disabled = true;
+      setBtnLabel(btn, COPY.password.busy);
+
+      try {
+        if (!window.Api || !window.Api.isOnline) {
+          setNoteWarn('当前为本地文件离线预览；运行 npm start 后即可修改真实密码。');
+          return;
+        }
+        await window.Api.post('/api/auth/password', {
+          oldPassword: cur.value,
+          newPassword: nxt.value,
+        });
+        if (mySeq !== submitSeq) return;
+        cur.value = '';
+        nxt.value = '';
+        cfm.value = '';
+        dialog.close();
+        if (window.Toast) {
+          window.Toast.show('密码修改成功，其余设备会话已自动下线', 'success');
+        }
+      } catch (err) {
+        if (mySeq !== submitSeq) return;
+        setNoteWarn(err?.message || '修改密码失败，请核对当前密码');
+      } finally {
+        if (mySeq === submitSeq) {
+          btn.disabled = false;
+          setBtnLabel(btn, COPY.password.submit);
         }
       }
     });
@@ -527,8 +647,9 @@
     renderMode(mode || 'login', false);
     if (!dialog.open) {
       dialog.showModal();
+      const firstId = getFirstFieldSelector(currentMode);
       const focusTarget = window.matchMedia('(min-width: 761px)').matches
-        ? dialog.querySelector(currentMode === 'login' ? '#loginAccount' : '#regNickname')
+        ? dialog.querySelector(firstId)
         : dialog.querySelector('[data-auth-close]');
       if (focusTarget) focusTarget.focus();
       else dialog.focus();
@@ -539,40 +660,113 @@
     if (dialog && dialog.open) dialog.close();
   }
 
-  /* 同步全站顶栏 [data-auth-slot] 登录按钮 / 已登录用户胶囊 */
+  function closeAllAuthMenus() {
+    const menus = document.querySelectorAll('[data-auth-menu]');
+    for (let i = 0; i < menus.length; i += 1) {
+      menus[i].hidden = true;
+    }
+    const triggers = document.querySelectorAll('[data-auth-menu-trigger]');
+    for (let i = 0; i < triggers.length; i += 1) {
+      triggers[i].setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  /* 同步全站顶栏 [data-auth-slot] 登录按钮 / 已登录用户胶囊（二级下拉菜单含退出登录） */
   function syncAuthSlots() {
+    if (dialog) {
+      const brandEl = dialog.querySelector('#authBrandName');
+      if (brandEl) brandEl.textContent = window.Api?.config?.siteName || '三初校园墙';
+    }
     const user = window.Api?.user || null;
+    if (dialog && dialog.open && currentMode === 'password' && !user) {
+      dialog.close();
+    }
     const slots = document.querySelectorAll('[data-auth-slot]');
     for (let i = 0; i < slots.length; i += 1) {
       const slot = slots[i];
       if (!user) {
         slot.innerHTML =
-          '<button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-auth-open="login">登录</button>';
+          '<button class="t-button t-button--variant-base t-button--theme-primary t-size-s" type="button" data-auth-open="login"><span class="t-button__text">登录</span></button>';
       } else {
         const firstChar = escapeHtml((user.name || '校').slice(0, 1));
         const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(user.nameColor || '')) ? user.nameColor : '';
         const colorStyle = safeColor ? ` data-tone="1" style="--av-color:${safeColor}"` : '';
+        const nameRoleCls = (user.specialTitle === 'Ownner' || user.role === 'super_admin')
+          ? ' ds-name--ownner'
+          : ((user.specialTitle === 'Admin' || user.role === 'admin') ? ' ds-name--admin' : '');
+        const lvRaw = Number(user.level || 0) || (user.levelTitle ? Number(String(user.levelTitle).replace(/[^0-9]/g, '')) || 0 : 0);
+        const lvNum = (lvRaw >= 1 && lvRaw <= 6) ? Math.floor(lvRaw) : 0;
+        const lvBadge = lvNum
+          ? `<span class="ds-lv ds-lv--${lvNum}">LV${lvNum}</span>`
+          : '';
+        const studentSub = user.studentId ? `<span class="ds-auth-menu-sub ds-num">${escapeHtml(user.studentId)}</span>` : '';
         slot.innerHTML =
-          `<span style="display:inline-flex;align-items:center;gap:8px">` +
-          `  <span class="av av--sm"${colorStyle} aria-hidden="true">${firstChar}</span>` +
-          `  <span style="font-size:var(--ds-text-sm);font-weight:600;color:var(--ds-color-text)">${escapeHtml(user.name)}</span>` +
-          `  <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-auth-logout>退出</button>` +
-          `</span>`;
+          '<div class="ds-auth-dropdown">' +
+          '  <button class="ds-auth-trigger" type="button" aria-haspopup="menu" aria-expanded="false" data-auth-menu-trigger>' +
+          `    <span class="av av--sm"${colorStyle} aria-hidden="true">${firstChar}</span>` +
+          `    <span class="ds-auth-name${nameRoleCls}">${escapeHtml(user.name)}</span>` +
+               lvBadge +
+          '    <svg class="ds-auth-caret" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="m6 9 6 6 6-6"/></svg>' +
+          '  </button>' +
+          '  <div class="ds-auth-menu" role="menu" hidden data-auth-menu>' +
+          '    <div class="ds-auth-menu-head">' +
+          `      <span class="ds-auth-menu-name${nameRoleCls}">${escapeHtml(user.name)}</span>` +
+                 lvBadge +
+                 studentSub +
+          '    </div>' +
+          '    <div class="ds-auth-menu-divider" role="separator"></div>' +
+          '    <button class="ds-auth-menu-item" type="button" role="menuitem" data-auth-open="password">' +
+          '      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M6 10h12v10H6V10Zm3 0V7a3 3 0 1 1 6 0v3"/></svg>' +
+          '      <span>修改密码</span>' +
+          '    </button>' +
+          '    <div class="ds-auth-menu-divider" role="separator"></div>' +
+          '    <button class="ds-auth-menu-item ds-auth-menu-item--danger" type="button" role="menuitem" data-auth-logout>' +
+          '      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M15.5 16.5 20 12l-4.5-4.5M18.75 12H9m0 8.5H4v-17h5"/></svg>' +
+          '      <span>退出登录</span>' +
+          '    </button>' +
+          '  </div>' +
+          '</div>';
       }
     }
   }
 
   document.addEventListener('click', (e) => {
+    const menuTrigger = e.target.closest ? e.target.closest('[data-auth-menu-trigger]') : null;
+    if (menuTrigger) {
+      e.preventDefault();
+      const wrap = menuTrigger.closest('.ds-auth-dropdown');
+      const menu = wrap ? wrap.querySelector('[data-auth-menu]') : null;
+      const willOpen = menu ? menu.hidden : false;
+      closeAllAuthMenus();
+      if (menu && willOpen) {
+        menu.hidden = false;
+        menuTrigger.setAttribute('aria-expanded', 'true');
+      }
+      return;
+    }
+
     const trigger = e.target.closest ? e.target.closest('[data-auth-open]') : null;
     if (trigger) {
       e.preventDefault();
+      closeAllAuthMenus();
       open(trigger.getAttribute('data-auth-open') || 'login', trigger);
       return;
     }
     const outBtn = e.target.closest ? e.target.closest('[data-auth-logout]') : null;
     if (outBtn && window.Api) {
       e.preventDefault();
+      closeAllAuthMenus();
       window.Api.logout();
+      return;
+    }
+    if (!e.target.closest || !e.target.closest('.ds-auth-dropdown')) {
+      closeAllAuthMenus();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeAllAuthMenus();
     }
   });
 
@@ -590,6 +784,6 @@
     close,
     switchMode(mode) {
       renderMode(mode, true);
-    }
+    },
   };
 })();

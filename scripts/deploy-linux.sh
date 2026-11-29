@@ -22,6 +22,7 @@ CDN_PROVIDER="${CDN_PROVIDER:-}"
 CDN_DOMAIN="${CDN_DOMAIN:-}"
 CDN_IP_HEADER="${CDN_IP_HEADER:-}"
 CDN_STATIC_TTL="${CDN_STATIC_TTL:-}"
+GITHUB_MIRROR="${GITHUB_MIRROR:-}"
 FORCE_UPDATE=0
 FORCE_PROXY=0
 ASSUME_YES=0
@@ -74,6 +75,70 @@ GXSC Rippling 部署与升级工具
 EOF
 }
 
+# 安装目录安全门禁：本脚本以 root 运行，会对 APP_DIR 执行 chown -R / chmod -R / mv / rm -rf。
+# 任何非法路径（根目录、系统目录、含 .. 的相对路径）都必须在解析参数阶段直接拒绝，
+# 否则一条 `--app-dir /` 就会重写全系统权限并递归删除关键目录。
+APP_DIR_VALIDATED=0
+
+validate_app_dir() {
+  local raw="${APP_DIR}"
+  if [[ -z "$raw" ]]; then
+    echo "无效安装目录：不能为空" >&2
+    exit 1
+  fi
+  if [[ "$raw" != /* ]]; then
+    echo "无效安装目录：必须使用绝对路径（当前: ${raw}）" >&2
+    exit 1
+  fi
+  case "/${raw}/" in
+    */../*)
+      echo "无效安装目录：不允许包含 .. 路径段（当前: ${raw}）" >&2
+      exit 1
+      ;;
+  esac
+
+  local normalized
+  normalized="$(realpath -m -- "$raw" 2>/dev/null || printf '%s' "${raw%/}")"
+  [[ -n "$normalized" ]] || normalized="/"
+
+  # 1) 拒绝系统关键目录本身
+  case "$normalized" in
+    /|/bin|/boot|/dev|/etc|/home|/lib|/lib64|/media|/mnt|/opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/var|/var/www|/usr/local)
+      echo "拒绝将系统目录用作安装目录: ${normalized}" >&2
+      echo "请改用其下的独立子目录，例如 /opt/gxsc-rippling" >&2
+      exit 1
+      ;;
+    /bin/*|/boot/*|/dev/*|/etc/*|/lib/*|/lib64/*|/proc/*|/run/*|/sbin/*|/sys/*|/usr/bin/*|/usr/sbin/*|/usr/lib/*|/usr/lib64/*|/usr/share/*|/var/lib/*|/var/log/*)
+      echo "拒绝在系统目录内安装: ${normalized}" >&2
+      echo "请改用 /opt、/srv、/home、/var/www 或 /usr/local 下的独立子目录" >&2
+      exit 1
+      ;;
+  esac
+
+  # 2) 至少两级深度，避免 /xxx 这类顶级目录被整体 chown/递归删除
+  if [[ "$normalized" != /*/* ]]; then
+    echo "拒绝将顶级目录用作安装目录: ${normalized}" >&2
+    exit 1
+  fi
+
+  APP_DIR="$normalized"
+  APP_DIR_VALIDATED=1
+}
+
+# 破坏性操作的二次防线：即使有人绕过 parse_args 直接调用函数，也不允许在未校验目录上操作
+require_valid_app_dir() {
+  if [[ "${APP_DIR_VALIDATED}" != "1" ]]; then
+    echo "内部错误：安装目录未通过安全校验，已中止破坏性操作（${APP_DIR}）" >&2
+    exit 1
+  fi
+  case "${APP_DIR}" in
+    ""|"/"|/bin|/boot|/dev|/etc|/lib|/lib64|/proc|/run|/sbin|/sys|/usr|/var)
+      echo "内部错误：安装目录非法，已中止破坏性操作（${APP_DIR}）" >&2
+      exit 1
+      ;;
+  esac
+}
+
 parse_args() {
   if [[ $# -gt 0 ]]; then
     case "$1" in
@@ -113,6 +178,7 @@ parse_args() {
       --cdn-domain)     CDN_DOMAIN="${2:-}"; shift 2 ;;
       --cdn-ip-header)  CDN_IP_HEADER="${2:-}"; shift 2 ;;
       --cdn-ttl)        CDN_STATIC_TTL="${2:-}"; shift 2 ;;
+      --mirror)         GITHUB_MIRROR="${2:-}"; shift 2 ;;
       --force)          FORCE_UPDATE=1; shift ;;
       --force-proxy)    FORCE_PROXY=1; shift ;;
       -y|--yes)         ASSUME_YES=1; shift ;;
@@ -143,6 +209,8 @@ parse_args() {
     echo "无效端口 (需为 1-65535): ${PORT}" >&2
     exit 1
   fi
+
+  validate_app_dir
 }
 
 require_root() {
@@ -175,9 +243,11 @@ download_tarball_verified() {
   local urls=(
     "https://codeload.github.com/${REPO}/tar.gz/refs/${ref_type}/${ref_name}"
     "https://github.com/${REPO}/archive/refs/${ref_type}/${ref_name}.tar.gz"
-    "https://ghfast.top/https://github.com/${REPO}/archive/refs/${ref_type}/${ref_name}.tar.gz"
-    "https://gh-proxy.com/https://github.com/${REPO}/archive/refs/${ref_type}/${ref_name}.tar.gz"
   )
+  if [[ -n "$GITHUB_MIRROR" ]]; then
+    local clean_mirror="${GITHUB_MIRROR%/}"
+    urls+=("${clean_mirror}/https://github.com/${REPO}/archive/refs/${ref_type}/${ref_name}.tar.gz")
+  fi
   for url in "${urls[@]}"; do
     log_info "尝试下载: $url"
     if curl -fsSL --retry 2 --connect-timeout 10 --max-time 120 "$url" -o "$out"; then
@@ -294,12 +364,12 @@ ensure_nodejs() {
     local arch_raw node_arch node_shasums node_pkg node_sha
     arch_raw="$(uname -m)"
     case "$arch_raw" in
-      x86_64|amd64) NODE_ARCH="x64" ;;
-      aarch64|arm64) NODE_ARCH="arm64" ;;
+      x86_64|amd64) node_arch="x64" ;;
+      aarch64|arm64) node_arch="arm64" ;;
       *) echo "不支持的 CPU 架构: $arch_raw" >&2; exit 1 ;;
     esac
     node_shasums="$(curl -fsSL --connect-timeout 10 --max-time 30 https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt)"
-    node_pkg="$(printf '%s\n' "$node_shasums" | grep -oE "node-v24\.[0-9]+\.[0-9]+-linux-${NODE_ARCH}\.tar\.xz" | head -n1)"
+    node_pkg="$(printf '%s\n' "$node_shasums" | grep -oE "node-v24\.[0-9]+\.[0-9]+-linux-${node_arch}\.tar\.xz" | head -n1)"
     node_sha="$(printf '%s\n' "$node_shasums" | awk -v pkg="$node_pkg" '$2 == pkg {print $1; exit}')"
     if [[ -z "$node_pkg" || -z "$node_sha" ]]; then
       echo "无法解析 Node 24 安装包版本或校验和" >&2
@@ -348,6 +418,7 @@ run_migrations_safe() {
 }
 
 apply_app_permissions() {
+  require_valid_app_dir
   chown -R root:rippling "${APP_DIR}"
   chmod -R u=rwX,g=rX,o= "${APP_DIR}"
   if [[ -d "${APP_DIR}/.data" ]]; then
@@ -363,6 +434,7 @@ apply_app_permissions() {
 sync_stage_to_app() {
   local stage_dir="$1"
   local backup_dir="$2"
+  require_valid_app_dir
 
   if [[ -n "$backup_dir" ]]; then
     rm -rf "$backup_dir"
@@ -382,10 +454,20 @@ sync_stage_to_app() {
   apply_app_permissions
 }
 
+install_prod_deps() {
+  if [[ -f "${APP_DIR}/package-lock.json" ]]; then
+    if [[ ! -d "${APP_DIR}/node_modules" || "${APP_DIR}/package-lock.json" -nt "${APP_DIR}/node_modules/.package-lock.json" ]]; then
+      log_info "安装生产环境依赖 (npm ci --omit=dev --ignore-scripts)..."
+      (cd "$APP_DIR" && npm ci --omit=dev --no-audit --no-fund --ignore-scripts)
+    fi
+  fi
+}
+
 backup_sqlite() {
-  local db_file="${APP_DIR}/.data/rippling.sqlite"
+  local db_file="${1:-${APP_DIR}/.data/rippling.sqlite}"
   [[ -f "$db_file" ]] || return 0
-  local bdir="${APP_DIR}/.data/backups"
+  local bdir
+  bdir="$(dirname "$db_file")/backups"
   mkdir -p "$bdir"
   local ts
   ts="$(date +%Y%m%d-%H%M%S)"
@@ -395,9 +477,9 @@ backup_sqlite() {
   [[ -f "${db_file}-shm" ]] && cp -p "${db_file}-shm" "${out}-shm" || true
   chown -R rippling:rippling "$bdir"
   # 仅保留最近 5 份数据库备份
-  ls -1t "${bdir}"/rippling-*.sqlite 2>/dev/null | tail -n +6 | while read -r old; do
-    rm -f "$old" "${old}-wal" "${old}-shm"
-  done
+  { ls -1t "${bdir}"/rippling-*.sqlite 2>/dev/null || true; } | tail -n +6 | while IFS= read -r old; do
+    [[ -n "$old" ]] && rm -f "$old" "${old}-wal" "${old}-shm"
+  done || true
   log_info "已备份数据库: $out" >&2
   printf '%s\n' "$out"
 }
@@ -475,12 +557,31 @@ EOF
       esac
       caddy_tmp="$(mktemp "${TMPDIR:-/tmp}/caddy_dl.XXXXXX.tar.gz")"
       register_temp "$caddy_tmp"
-      download_with_fallback "$caddy_tmp" \
-        "https://github.com/caddyserver/caddy/releases/download/v2.9.1/caddy_2.9.1_linux_${caddy_arch}.tar.gz" \
-        "https://ghfast.top/https://github.com/caddyserver/caddy/releases/download/v2.9.1/caddy_2.9.1_linux_${caddy_arch}.tar.gz" || {
+      local caddy_pkg="caddy_2.9.1_linux_${caddy_arch}.tar.gz"
+      local caddy_urls=("https://github.com/caddyserver/caddy/releases/download/v2.9.1/${caddy_pkg}")
+      local caddy_sum_urls=("https://github.com/caddyserver/caddy/releases/download/v2.9.1/caddy_2.9.1_checksums.txt")
+      if [[ -n "$GITHUB_MIRROR" ]]; then
+        local clean_mirror="${GITHUB_MIRROR%/}"
+        caddy_urls+=("${clean_mirror}/https://github.com/caddyserver/caddy/releases/download/v2.9.1/${caddy_pkg}")
+      fi
+      local caddy_sums_tmp
+      caddy_sums_tmp="$(mktemp "${TMPDIR:-/tmp}/caddy_sums.XXXXXX.txt")"
+      register_temp "$caddy_sums_tmp"
+      download_with_fallback "$caddy_sums_tmp" "${caddy_sum_urls[@]}" || {
+        echo "Caddy 官方校验和文件下载失败" >&2
+        exit 1
+      }
+      local expected_caddy_sha512
+      expected_caddy_sha512="$(awk -v pkg="$caddy_pkg" '$2 == pkg {print $1; exit}' "$caddy_sums_tmp")"
+      if [[ -z "$expected_caddy_sha512" ]]; then
+        echo "未能解析 Caddy SHA-512 校验和 (${caddy_pkg})" >&2
+        exit 1
+      fi
+      download_with_fallback "$caddy_tmp" "${caddy_urls[@]}" || {
         echo "Caddy 下载失败" >&2
         exit 1
       }
+      echo "${expected_caddy_sha512}  ${caddy_tmp}" | sha512sum -c -
       if ! tar -tzf "$caddy_tmp" >/dev/null 2>&1; then
         echo "Caddy 压缩包校验失败" >&2
         rm -f "$caddy_tmp"
@@ -497,7 +598,9 @@ EOF
     if [[ ! -f /etc/caddy/Caddyfile || "$FORCE_PROXY" -eq 1 ]]; then
       cat > /etc/caddy/Caddyfile <<EOF
 ${DOMAIN} {
-    reverse_proxy 127.0.0.1:${PORT}
+    reverse_proxy 127.0.0.1:${PORT} {
+        header_up X-Real-IP {remote_host}
+    }
 }
 EOF
     else
@@ -548,11 +651,10 @@ maybe_initialize_admin() {
 
   if [[ -n "$ADMIN_ID" && -n "$ADMIN_PASSWORD" ]]; then
     local payload
-    payload="$(node -e "console.log(JSON.stringify({adminStudentId:process.argv[1],adminPassword:process.argv[2],siteName:process.argv[3]||'校园论坛'}))" "$ADMIN_ID" "$ADMIN_PASSWORD" "$SITE_NAME")"
-    if curl -fsS --max-time 10 -X POST "http://127.0.0.1:${port}/api/setup/initialize" \
-      -H 'Content-Type: application/json' \
-      -H "x-setup-token: ${setup_token}" \
-      -d "$payload" >/dev/null; then
+    payload="$(ADMIN_ID_ENV="$ADMIN_ID" ADMIN_PWD_ENV="$ADMIN_PASSWORD" SITE_NAME_ENV="$SITE_NAME" node -e "console.log(JSON.stringify({adminStudentId:process.env.ADMIN_ID_ENV,adminPassword:process.env.ADMIN_PWD_ENV,siteName:process.env.SITE_NAME_ENV||'三初校园墙'}))")"
+    if printf 'header = "Content-Type: application/json"\nheader = "x-setup-token: %s"\ndata = %s\n' \
+      "${setup_token//\"/\\\"}" "$(printf '%s' "$payload" | sed 's/\\/\\\\/g; s/"/\\"/g; s/^/"/; s/$/"/')" | \
+      curl -fsS --max-time 10 -X POST "http://127.0.0.1:${port}/api/setup/initialize" --config - >/dev/null; then
       log_info "站长账号已自动初始化完成 (学号: ${ADMIN_ID})"
       return 0
     else
@@ -565,13 +667,12 @@ maybe_initialize_admin() {
       read -r -p "请输入站长学号 (4-32位，如 20260001): " in_id
       read -r -s -p "请输入站长密码 (8-128位): " in_pwd
       echo ""
-      read -r -p "请输入站点名称 (默认 校园论坛): " in_site
+      read -r -p "请输入站点名称 (默认 三初校园墙): " in_site
       local payload
-      payload="$(node -e "console.log(JSON.stringify({adminStudentId:process.argv[1],adminPassword:process.argv[2],siteName:process.argv[3]||'校园论坛'}))" "$in_id" "$in_pwd" "$in_site")"
-      if curl -fsS --max-time 10 -X POST "http://127.0.0.1:${port}/api/setup/initialize" \
-        -H 'Content-Type: application/json' \
-        -H "x-setup-token: ${setup_token}" \
-        -d "$payload" >/dev/null; then
+      payload="$(ADMIN_ID_ENV="$in_id" ADMIN_PWD_ENV="$in_pwd" SITE_NAME_ENV="$in_site" node -e "console.log(JSON.stringify({adminStudentId:process.env.ADMIN_ID_ENV,adminPassword:process.env.ADMIN_PWD_ENV,siteName:process.env.SITE_NAME_ENV||'三初校园墙'}))")"
+      if printf 'header = "Content-Type: application/json"\nheader = "x-setup-token: %s"\ndata = %s\n' \
+        "${setup_token//\"/\\\"}" "$(printf '%s' "$payload" | sed 's/\\/\\\\/g; s/"/\\"/g; s/^/"/; s/$/"/')" | \
+        curl -fsS --max-time 10 -X POST "http://127.0.0.1:${port}/api/setup/initialize" --config - >/dev/null; then
         log_info "站长账号初始化成功！"
         return 0
       else
@@ -609,6 +710,7 @@ cmd_setup() {
     useradd --system --no-create-home --shell /usr/sbin/nologin rippling
   fi
   sync_stage_to_app "$stage_dir" ""
+  install_prod_deps
   printf '%s\n' "$resolved_ver" > "${APP_DIR}/.version"
   chown root:rippling "${APP_DIR}/.version"
   chmod 640 "${APP_DIR}/.version"
@@ -617,7 +719,9 @@ cmd_setup() {
   if [[ ! -f "${APP_DIR}/.env" ]]; then
     local setup_token
     setup_token="$(openssl rand -hex 24)"
-    cat > "${APP_DIR}/.env" <<EOF
+    (
+      umask 077
+      cat > "${APP_DIR}/.env" <<EOF
 NODE_ENV=production
 AUTO_SEED=false
 HOST=127.0.0.1
@@ -628,11 +732,12 @@ CDN_PROVIDER=${CDN_PROVIDER:-none}
 CDN_DOMAIN=${CDN_DOMAIN}
 CDN_IP_HEADER=${CDN_IP_HEADER}
 CDN_STATIC_TTL=${CDN_STATIC_TTL:-300}
-TRUSTED_ORIGINS=https://${DOMAIN},http://${DOMAIN}
+TRUSTED_ORIGINS=https://${DOMAIN}
 ALLOWED_HOSTS=${DOMAIN},127.0.0.1:${PORT},localhost:${PORT}
 SQLITE_PATH=${APP_DIR}/.data/rippling.sqlite
 SETUP_TOKEN=${setup_token}
 EOF
+    )
   else
     log_info "保留已有 ${APP_DIR}/.env"
   fi
@@ -702,10 +807,12 @@ cmd_update() {
   log_step "[3/5] 停止服务并备份数据与旧代码..."
   systemctl stop gxsc-rippling
   local db_backup_path=""
-  db_backup_path="$(backup_sqlite)"
+  db_backup_path="$(backup_sqlite "$db_path")"
 
   local backup_dir="${APP_DIR}/.rollback-backup"
   sync_stage_to_app "$stage_dir" "$backup_dir"
+  install_prod_deps
+  apply_app_permissions
   printf '%s\n' "$target_ver" > "${APP_DIR}/.version"
   chown root:rippling "${APP_DIR}/.version"
   chmod 640 "${APP_DIR}/.version"
@@ -804,7 +911,11 @@ cmd_status() {
     health_ok="FAIL"
   fi
   init_state="$(curl -fsS --max-time 2 "http://127.0.0.1:${PORT}/api/setup/status" 2>/dev/null | grep -oE '"initialized":(true|false)' || echo 'unknown')"
-  db_size="$(du -h "$db_path" 2>/dev/null | awk '{print $1}' || echo 'N/A')"
+  if [[ -f "${db_path}-wal" ]]; then
+    db_size="$(du -ch "$db_path" "${db_path}-wal" 2>/dev/null | tail -n1 | awk '{print $1}' || echo 'N/A')"
+  else
+    db_size="$(du -h "$db_path" 2>/dev/null | awk '{print $1}' || echo 'N/A')"
+  fi
 
   echo "========================================================"
   echo "  GXSC Rippling 运行状态"
@@ -845,11 +956,9 @@ cmd_cdn() {
     exit 1
   fi
 
-  local cur_provider cur_domain cur_header cur_ttl
+  local cur_provider cur_domain
   cur_provider="$(get_env_val CDN_PROVIDER)"
   cur_domain="$(get_env_val CDN_DOMAIN)"
-  cur_header="$(get_env_val CDN_IP_HEADER)"
-  cur_ttl="$(get_env_val CDN_STATIC_TTL)"
 
   if [[ -z "$CDN_PROVIDER" ]]; then
     if [[ -t 0 && "$ASSUME_YES" -eq 0 ]]; then

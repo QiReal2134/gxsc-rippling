@@ -1,4 +1,4 @@
-# Rippling（西街口）
+# 三初校园墙（Rippling）
 
 面向校园场景的全栈社区论坛系统，采用**零构建、零第三方服务端依赖**的原生 JavaScript 架构。前端使用原生 HTML / CSS / JavaScript 多页应用，后端通过统一的 `src/app.js` 同时兼容本地 Node.js（`server.mjs` + `node:sqlite`）与线上 Cloudflare Worker（`src/worker.js` + Static Assets + Cloudflare D1）。
 
@@ -7,7 +7,7 @@
 - **零构建多页前端**
   - `index.html`：首页推荐流、置顶区、板块切换、搜索、发帖与表白/投票/大事记/提问箱交互
   - `post.html`：单条帖子详情与评论区
-  - `chat.html`：公共聊天室（内置公共大厅、学习互助、校园生活频道，支持增量轮询、引用回复与撤回）
+  - `chat.html`：公共聊天室历史入口（自动无感重定向至 `index.html?nav=chat`）
   - `admin.html`：管理后台（内容审核、违禁词库管理、用户与权限管理、站点配置与日志）
   - `tokens.html`：设计令牌与基础组件预览页
 - **统一后端与双运行时兼容**
@@ -60,40 +60,7 @@ npm run test:cdn
 
 ## 部署方式
 
-### 1. Cloudflare Worker + D1
-
-1. 在 Cloudflare Dashboard 创建名为 `rippling` 的 D1 数据库，并将 Database ID 填入 `wrangler.worker.jsonc` 的 `d1_databases[0].database_id`。
-2. 执行远程数据库迁移并部署：
-
-```bash
-npx wrangler login
-npx wrangler d1 migrations apply rippling --remote --config wrangler.worker.jsonc
-npx wrangler deploy --config wrangler.worker.jsonc
-```
-
-3. 当 `AUTO_SEED="false"` 且数据库为空时，调用初始化接口创建站长账号：
-
-```bash
-curl -X POST https://你的域名/api/setup/initialize \
-  -H "Content-Type: application/json" \
-  -d '{"adminStudentId":"20260001","adminPassword":"请替换为强密码","siteName":"西街口","loginWall":"none"}'
-```
-
-### 2. Linux 服务器一键部署（Node.js + systemd）
-
-仓库提供 `scripts/deploy-linux.sh`，支持 Debian / Ubuntu / CentOS / Rocky 一键部署与版本升级：
-
-```bash
-# 首次安装
-sudo bash scripts/deploy-linux.sh setup --domain 你的域名
-
-# 升级到最新 Release（自动备份 SQLite 并执行迁移，失败自动回滚）
-sudo bash /opt/gxsc-rippling/scripts/deploy-linux.sh update
-
-# 查看状态 / 手动回滚
-sudo bash /opt/gxsc-rippling/scripts/deploy-linux.sh status
-sudo bash /opt/gxsc-rippling/scripts/deploy-linux.sh rollback
-```
+支持 **Cloudflare Worker + D1** 与 **Linux VPS（Node.js + systemd + `scripts/deploy-linux.sh`）**，支持一键部署、升级回滚及 CDN 预设配置。完整步骤、环境变量与初始化命令请见 [部署指南](docs/deploy.md)。
 
 ## 目录结构
 
@@ -119,10 +86,10 @@ sudo bash /opt/gxsc-rippling/scripts/deploy-linux.sh rollback
 
 ## 相关文档
 
-- [零基础部署向导](docs/beginner-deployment.md)
-- [部署说明](docs/deploy.md)
+- [部署指南](docs/deploy.md)
 - [产品实现原理](docs/product-implementation.md)
+- [UI、主题与动效规范](docs/ui.md)
+- [性能与缓存架构](docs/performance.md)
 - [登录墙说明](docs/login-wall.md)
 - [置顶机制说明](docs/pinning.md)
 - [推荐流说明](docs/recommend.md)
-- [UI 设计说明](docs/ui.md)

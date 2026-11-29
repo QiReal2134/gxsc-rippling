@@ -10,12 +10,15 @@ migrations/
 scripts/
 src/
 docs/
+test/
 server.mjs
 package.json
 package-lock.json
 wrangler.worker.jsonc
 wrangler.jsonc
 wrangler.toml
+tsconfig.json
+jsconfig.json
 *.sql
 .gitignore
 .assetsignore

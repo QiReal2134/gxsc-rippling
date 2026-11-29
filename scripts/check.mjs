@@ -2,17 +2,20 @@
    Code Hygiene & Syntax Check · 零依赖静态检查（语法校验 + 规范门禁）
    ========================================================================== */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { INLINE_SCRIPT_HASHES } from '../src/shared/cdn.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const JS_DIRS = ['src', 'js', 'components', 'scripts'];
+const JS_DIRS = ['src', 'js', 'components', 'scripts', 'test'];
 const ROOT_JS = ['server.mjs'];
-const HTML_FILES = ['index.html', 'post.html', 'admin.html', 'chat.html', 'tokens.html'];
+const HTML_FILES = ['index.html', 'post.html', 'compose.html', 'admin.html', 'chat.html', 'tokens.html', 'toast-preview.html'];
+const registeredCspHashes = new Set(INLINE_SCRIPT_HASHES);
 
 function collectJsFiles(dir) {
   const out = [];
@@ -27,7 +30,7 @@ function collectJsFiles(dir) {
 
 const files = [
   ...ROOT_JS.map((f) => path.join(ROOT, f)).filter((f) => fs.existsSync(f)),
-  ...JS_DIRS.flatMap((d) => collectJsFiles(path.join(ROOT, d)))
+  ...JS_DIRS.flatMap((d) => collectJsFiles(path.join(ROOT, d))),
 ];
 
 const errors = [];
@@ -50,7 +53,11 @@ function checkInlineScript(rel, idx, code, isModule) {
   } catch (err) {
     errors.push(`[内联模块脚本语法错误] ${rel}#script-${idx}: ${String(err.stderr || err.message).trim()}`);
   } finally {
-    try { fs.rmSync(tmpFile, { force: true }); } catch {}
+    try {
+      fs.rmSync(tmpFile, { force: true });
+    } catch {
+      // ignore cleanup error
+    }
   }
 }
 
@@ -89,12 +96,32 @@ for (const htmlName of HTML_FILES) {
     idx += 1;
     inlineScriptCount += 1;
     checkInlineScript(htmlName, idx, code, scriptType === 'module');
+    const normalizedCode = code.replace(/\r\n/g, '\n');
+    const sha256Token = `'sha256-${crypto.createHash('sha256').update(normalizedCode, 'utf8').digest('base64')}'`;
+    if (!registeredCspHashes.has(sha256Token)) {
+      errors.push(`[CSP 哈希未同步] ${htmlName}#script-${idx} 缺少 INLINE_SCRIPT_HASHES 条目: ${sha256Token}`);
+    }
+  }
+
+  const assetRe = /(?:<link\b[^>]*\bhref|<script\b[^>]*\bsrc)\s*=\s*(?:"([^"]+)"|'([^']+)')/gi;
+  let assetMatch;
+  while ((assetMatch = assetRe.exec(html)) !== null) {
+    const rawUrl = assetMatch[1] || assetMatch[2] || '';
+    if (!rawUrl || /^(?:https?:)?\/\//i.test(rawUrl)) continue;
+    const [cleanPath, query = ''] = rawUrl.split('?');
+    const relAsset = cleanPath.replace(/^\/+/, '');
+    if (!relAsset || relAsset.startsWith('vendor/') || !/\.(css|js)$/i.test(relAsset)) continue;
+    const fullAsset = path.join(ROOT, relAsset);
+    if (!fs.existsSync(fullAsset)) continue;
+    const expectedHash = crypto.createHash('sha256').update(fs.readFileSync(fullAsset)).digest('hex').slice(0, 8);
+    const vMatch = query.match(/(?:^|&)v=([^&]+)/);
+    if (!vMatch || vMatch[1] !== expectedHash) {
+      errors.push(`[缓存版本未更新] ${htmlName} 引用的 ${relAsset} 需要 ?v=${expectedHash}（请运行 npm run cache:bump）`);
+    }
   }
 }
 
 if (errors.length > 0) {
-  console.error('代码规范与语法检查未通过：\n' + errors.join('\n'));
+  console.error(`代码规范与语法检查未通过：\n${errors.join('\n')}`);
   process.exit(1);
 }
-
-console.log(`[check] 已通过 ${files.length} 个 JS/MJS 文件及 ${inlineScriptCount} 个 HTML 内联脚本的语法与规范检查。`);

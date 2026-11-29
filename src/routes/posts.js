@@ -2,9 +2,25 @@
    Post Routes · 帖子、评论、置顶、点赞、收藏、投票、搜索与用户资料
    ========================================================================== */
 
-import { BLOCK_PERM, PERM, hasPerm, parsePerm } from '../shared/permissions.js';
-import { randomId } from '../shared/crypto.js';
-import { checkWriteRateLimit, escapeLike, fail, ok, readBody, writeAudit } from '../shared/http.js';
+import { BLOCK_PERM, PERM, hasBlockPerm, hasPerm, parsePerm } from '../shared/permissions.js';
+import {
+  COMMENT_EXP_REWARD,
+  POST_EXP_REWARD,
+  awardUserExp,
+  computeLevelInfo,
+  resolveUserTitles
+} from '../shared/levels.js';
+import { isValidNumericId, randomId, randomNumericId } from '../shared/crypto.js';
+import {
+  checkWriteRateLimit,
+  escapeLike,
+  fail,
+  isUniqueConstraintError,
+  ok,
+  readBody,
+  sanitizeTextInput,
+  writeAudit
+} from '../shared/http.js';
 import { evaluateForbiddenWords, loadEnabledForbiddenWords } from '../shared/moderation.js';
 import { getSiteConfigRow } from '../db/config.js';
 import {
@@ -62,10 +78,11 @@ async function serializeVisiblePosts(db, rowsList, user) {
 }
 
 async function findVisiblePublishedPost(db, postId, user) {
-  if (!postId) return null;
+  if (!isValidNumericId(postId)) return null;
   const row = await db
     .prepare(
-      `SELECT p.*, b.is_private AS block_is_private
+      `SELECT p.id, p.author_id, p.block_id, p.parent_id, p.title, p.visibility, p.is_pinned,
+              p.status, p.is_deleted, p.is_archived, p.poll_json, b.is_private AS block_is_private
        FROM post p
        LEFT JOIN block b ON b.id = p.block_id
        WHERE p.id = ? AND p.parent_id IS NULL AND p.is_deleted = 0 AND p.is_archived = 0 AND p.status = 'published'`
@@ -169,13 +186,21 @@ async function moderatePostPayload(db, user, { title, content, pollLabels }) {
 }
 
 async function handleGetPost({ db, url, user }) {
-  const id = url.searchParams.get('id');
-  if (id) {
+  if (url.searchParams.has('id')) {
+    const id = String(url.searchParams.get('id') || '').trim();
+    if (!isValidNumericId(id)) {
+      return fail('INVALID_ID', '无效的帖子 ID', 400);
+    }
     const row = await db
       .prepare(
-        `SELECT p.*,
-                u.name AS author_name, u.student_id AS author_student_id,
+        `SELECT p.id, p.author_id, p.block_id, p.parent_id, p.title, p.content,
+                p.media_json, p.poll_json, p.is_anonymous, p.visibility, p.is_pinned,
+                p.status, p.review_reason, p.like_count, p.comment_count,
+                p.is_deleted, p.is_archived, p.created_at, p.updated_at,
+                u.name AS author_name,
                 u.name_color AS author_color, u.badge AS author_badge,
+                u.level AS author_level, u.role AS author_role,
+                u.special_title AS author_special_title, u.is_banned AS author_is_banned,
                 b.name AS block_name, b.slug AS block_slug, b.is_private AS block_is_private
          FROM post p
          LEFT JOIN user u ON u.id = p.author_id
@@ -185,7 +210,8 @@ async function handleGetPost({ db, url, user }) {
       .bind(id)
       .first();
 
-    if (!row || !(await canUserSeePost(db, row, user))) {
+    const canBypassBan = Boolean(user && (user.id === row?.author_id || hasPerm(user.permissions, PERM.MODERATE_POST)));
+    if (!row || (row.author_is_banned === 1 && !canBypassBan) || !(await canUserSeePost(db, row, user))) {
       return fail('NOT_FOUND', '帖子不存在或无权查看', 404);
     }
 
@@ -217,10 +243,21 @@ async function handleGetPost({ db, url, user }) {
     return fail('UNAUTHORIZED', '请先登录校园账号', 401);
   }
 
+  const rawLimit = Number(url.searchParams.get('limit'));
+  const rawOffset = Number(url.searchParams.get('offset'));
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(50, Math.floor(rawLimit)) : 50;
+  const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.min(2000, Math.floor(rawOffset)) : 0;
+
   let listSql = `
-    SELECT p.*,
-           u.name AS author_name, u.student_id AS author_student_id,
+    SELECT p.id, p.author_id, p.block_id, p.parent_id, p.title,
+           SUBSTR(p.content, 1, 300) AS content,
+           p.media_json, p.poll_json, p.is_anonymous, p.visibility, p.is_pinned,
+           p.status, p.review_reason, p.like_count, p.comment_count,
+           p.is_deleted, p.is_archived, p.created_at, p.updated_at,
+           u.name AS author_name,
            u.name_color AS author_color, u.badge AS author_badge,
+           u.level AS author_level, u.role AS author_role,
+           u.special_title AS author_special_title, u.is_banned AS author_is_banned,
            b.name AS block_name, b.slug AS block_slug, b.is_private AS block_is_private
     FROM post p
     LEFT JOIN user u ON u.id = p.author_id
@@ -236,13 +273,33 @@ async function handleGetPost({ db, url, user }) {
     listSql += ' AND p.author_id = ?';
     binds.push(user.id);
   } else {
-    listSql += " AND p.status = 'published'";
+    listSql += " AND p.status = 'published' AND COALESCE(u.is_banned, 0) = 0";
   }
-  listSql += savedOnly ? ' ORDER BY bm.created_at DESC LIMIT 50' : ' ORDER BY p.is_pinned DESC, p.created_at DESC LIMIT 50';
 
-  const rows = await db.prepare(listSql).bind(...binds).all();
-  const items = await serializeVisiblePosts(db, rows.results || [], user);
-  return ok({ items });
+  if (!user) {
+    listSql += " AND p.visibility = 'public' AND COALESCE(b.is_private, 0) = 0";
+  } else {
+    listSql +=
+      " AND (p.visibility = 'public' OR p.author_id = ? OR (p.visibility = 'selected' AND EXISTS (SELECT 1 FROM post_visibility_allow pva WHERE pva.post_id = p.id AND pva.user_id = ?)))";
+    binds.push(user.id, user.id);
+    if (!hasPerm(user.permissions, PERM.MANAGE_BLOCK)) {
+      listSql +=
+        ' AND (COALESCE(b.is_private, 0) = 0 OR EXISTS (SELECT 1 FROM block_member bm WHERE bm.block_id = b.id AND bm.user_id = ? AND (CAST(bm.permissions AS SIGNED) & 1) = 1))';
+      binds.push(user.id);
+    }
+  }
+
+  listSql += savedOnly
+    ? ' ORDER BY bm.created_at DESC LIMIT ? OFFSET ?'
+    : ' ORDER BY p.is_pinned DESC, p.created_at DESC LIMIT ? OFFSET ?';
+
+  const rows = await db.prepare(listSql).bind(...binds, limit + 1, offset).all();
+  const rawList = rows.results || [];
+  const hasMore = rawList.length > limit;
+  const sliced = hasMore ? rawList.slice(0, limit) : rawList;
+  const nextOffset = hasMore && offset + limit <= 2000 ? offset + limit : null;
+  const items = await serializeVisiblePosts(db, sliced, user);
+  return ok({ items, hasMore: nextOffset !== null, nextOffset });
 }
 
 async function handleCreatePost(ctx) {
@@ -254,8 +311,8 @@ async function handleCreatePost(ctx) {
   }
 
   const body = await readBody(request);
-  const rawTitle = String(body.title || '').trim();
-  const rawContent = String(body.content || '').trim();
+  const rawTitle = sanitizeTextInput(body.title, { singleLine: true });
+  const rawContent = sanitizeTextInput(body.content);
   const blockSlugOrId = String(body.block || body.blockId || 'discussion').trim();
 
   if (!rawTitle || rawTitle.length > 80) return fail('INVALID_TITLE', '标题需为 1–80 个字符', 400);
@@ -281,7 +338,8 @@ async function handleCreatePost(ctx) {
   let rawPollLabels = [];
   if (Array.isArray(body.pollOptions) && body.pollOptions.length > 0) {
     rawPollLabels = body.pollOptions
-      .map((s) => String(s || '').trim().slice(0, 60))
+      .slice(0, 20)
+      .map((s) => sanitizeTextInput(s, { singleLine: true }).slice(0, 60))
       .filter(Boolean)
       .slice(0, 6);
     if (rawPollLabels.length < 2) {
@@ -301,23 +359,17 @@ async function handleCreatePost(ctx) {
 
   const { title, content, pollLabels, allHitWords, hasReviewHit, hasReplaceHit } = mod;
 
-  /* 重大事件（event）或命中转审违禁词必须经管理员审核通过后才能公开发布 */
-  const isMajorEvent = block.slug === 'event';
+  /* 命中转审违禁词必须经管理员审核通过后才能公开发布 */
   const isModerator = hasPerm(user.permissions, PERM.MODERATE_POST);
-  const needsEventReview = isMajorEvent && !isModerator;
   const needsWordReview = hasReviewHit && !isModerator;
-  const postStatus = needsEventReview || needsWordReview ? 'pending' : 'published';
+  const postStatus = needsWordReview ? 'pending' : 'published';
   const wordReason = allHitWords.length
     ? `命中违禁词：${allHitWords.slice(0, 5).join('、')}${allHitWords.length > 5 ? ' 等' : ''}`
     : null;
-  const reviewReasons = [];
-  if (needsEventReview) reviewReasons.push('重大事件需管理员审核');
-  if (needsWordReview && wordReason) reviewReasons.push(wordReason);
-  const reviewReason = reviewReasons.length ? reviewReasons.join('；') : null;
+  const reviewReason = needsWordReview && wordReason ? wordReason : null;
 
   const wantAnon = typeof body.isAnonymous === 'boolean' ? body.isAnonymous : block.is_anonymous === 1;
-  const isAnon = config.allowAnonymous && !isMajorEvent && wantAnon ? 1 : 0;
-  const pid = randomId('p');
+  const isAnon = config.allowAnonymous && wantAnon ? 1 : 0;
   const now = new Date().toISOString();
 
   const pollJson = pollLabels.length >= 2
@@ -327,30 +379,45 @@ async function handleCreatePost(ctx) {
       })
     : null;
 
-  await db
-    .prepare(
-      `INSERT INTO post
-       (id, author_id, block_id, title, content, poll_json, is_anonymous, status, review_reason, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .bind(pid, user.id, block.id, title, content, pollJson, isAnon, postStatus, reviewReason, now, now)
-    .run();
+  let pid = '';
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const candidate = randomNumericId(12);
+    try {
+      await db
+        .prepare(
+          `INSERT INTO post
+           (id, author_id, block_id, title, content, poll_json, is_anonymous, status, review_reason, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(candidate, user.id, block.id, title, content, pollJson, isAnon, postStatus, reviewReason, now, now)
+        .run();
+      pid = candidate;
+      break;
+    } catch (err) {
+      if (!isUniqueConstraintError(err) || attempt === 2) throw err;
+    }
+  }
 
+  const auditActor = isAnon ? { id: null, name: '匿名同学' } : user;
   if (postStatus === 'pending') {
-    const auditAction = needsWordReview ? 'submit_review_forbidden' : 'submit_event_pending';
-    const auditDetail = needsWordReview
-      ? `提交帖子《${title.slice(0, 24)}》进入人工审核（${reviewReason}）`
-      : `提交重大事件《${title.slice(0, 24)}》，等待审核`;
-    await writeAudit(db, user, auditAction, 'post', pid, auditDetail);
+    const auditDetail = `提交帖子《${title.slice(0, 24)}》进入人工审核（${reviewReason}）`;
+    await writeAudit(db, auditActor, 'submit_review_forbidden', 'post', pid, auditDetail);
   } else {
-    await writeAudit(db, isAnon ? { id: null, name: '匿名同学' } : user, 'create_post', 'post', pid, `发布帖子《${title.slice(0, 24)}》`);
+    await awardUserExp(db, user.id, POST_EXP_REWARD);
+    await writeAudit(db, auditActor, 'create_post', 'post', pid, `发布帖子《${title.slice(0, 24)}》`);
   }
   purgeApiCache({ ctx: ctx.ctx });
 
   const created = await db
     .prepare(
-      `SELECT p.*, u.name AS author_name, u.student_id AS author_student_id,
+      `SELECT p.id, p.author_id, p.block_id, p.parent_id, p.title, p.content,
+              p.media_json, p.poll_json, p.is_anonymous, p.visibility, p.is_pinned,
+              p.status, p.review_reason, p.like_count, p.comment_count,
+              p.is_deleted, p.is_archived, p.created_at, p.updated_at,
+              u.name AS author_name,
               u.name_color AS author_color, u.badge AS author_badge,
+              u.level AS author_level, u.role AS author_role,
+              u.special_title AS author_special_title, u.is_banned AS author_is_banned,
               b.name AS block_name, b.slug AS block_slug
        FROM post p
        LEFT JOIN user u ON u.id = p.author_id
@@ -374,7 +441,7 @@ async function handlePinPost(ctx) {
   const { db, request, user } = ctx;
   const body = await readBody(request);
   const id = String(body.id || '').trim();
-  if (!id || !user) return fail('NOT_FOUND', '未找到目标帖子', 404);
+  if (!isValidNumericId(id) || !user) return fail('NOT_FOUND', '未找到目标帖子', 404);
   if (!checkWriteRateLimit(user.id, 'pin_post', 30)) {
     return fail('RATE_LIMITED', '操作过于频繁，请稍后再试', 429);
   }
@@ -384,11 +451,17 @@ async function handlePinPost(ctx) {
     return fail('NOT_FOUND', '未找到目标帖子', 404);
   }
 
-  const nextPinned = row.is_pinned === 1 ? 0 : 1;
-  await db
-    .prepare('UPDATE post SET is_pinned = ?, updated_at = ? WHERE id = ?')
-    .bind(nextPinned, new Date().toISOString(), id)
+  const prevPinned = row.is_pinned === 1 ? 1 : 0;
+  const nextPinned = prevPinned === 1 ? 0 : 1;
+  const updRes = await db
+    .prepare(
+      "UPDATE post SET is_pinned = ?, updated_at = ? WHERE id = ? AND is_pinned = ? AND is_deleted = 0 AND is_archived = 0 AND status = 'published'"
+    )
+    .bind(nextPinned, new Date().toISOString(), id, prevPinned)
     .run();
+  if (Number(updRes.meta?.changes || 0) === 0) {
+    return fail('CONFLICT', '帖子状态已变更，请刷新后重试', 409);
+  }
 
   await writeAudit(
     db,
@@ -403,36 +476,52 @@ async function handlePinPost(ctx) {
 }
 
 async function handleGetComments({ db, url, user }) {
-  const postId = url.searchParams.get('postId') || url.searchParams.get('id');
+  const postId = String(url.searchParams.get('postId') || url.searchParams.get('id') || '').trim();
   if (!postId) return fail('MISSING_ID', '缺少 postId', 400);
+  if (!isValidNumericId(postId)) return fail('INVALID_ID', '无效的帖子 ID', 400);
 
   const parent = await db
     .prepare(
-      `SELECT p.*, b.is_private AS block_is_private
+      `SELECT p.id, p.author_id, p.block_id, p.parent_id, p.visibility, p.status,
+              p.is_deleted, p.is_archived,
+              b.is_private AS block_is_private, u.is_banned AS author_is_banned
        FROM post p
+       LEFT JOIN user u ON u.id = p.author_id
        LEFT JOIN block b ON b.id = p.block_id
        WHERE p.id = ? AND p.parent_id IS NULL`
     )
     .bind(postId)
     .first();
-  if (!parent || !(await canUserSeePost(db, parent, user))) {
+  const canBypassBan = Boolean(user && (user.id === parent?.author_id || hasPerm(user.permissions, PERM.MODERATE_POST)));
+  if (!parent || (parent.author_is_banned === 1 && !canBypassBan) || !(await canUserSeePost(db, parent, user))) {
     return fail('NOT_FOUND', '原帖不存在或无权查看', 404);
   }
 
   const rawLimit = Number(url.searchParams.get('limit'));
   const rawOffset = Number(url.searchParams.get('offset'));
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(50, Math.floor(rawLimit)) : 20;
-  const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+  const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.min(2000, Math.floor(rawOffset)) : 0;
 
   const [countRow, rows] = await Promise.all([
-    db.prepare('SELECT COUNT(*) AS c FROM post WHERE parent_id = ? AND is_deleted = 0').bind(postId).first(),
     db
       .prepare(
-        `SELECT c.*, u.name AS author_name, u.student_id AS author_student_id,
-                u.name_color AS author_color, u.badge AS author_badge
+        `SELECT COUNT(*) AS c
          FROM post c
          LEFT JOIN user u ON u.id = c.author_id
-         WHERE c.parent_id = ? AND c.is_deleted = 0
+         WHERE c.parent_id = ? AND c.is_deleted = 0 AND COALESCE(u.is_banned, 0) = 0`
+      )
+      .bind(postId)
+      .first(),
+    db
+      .prepare(
+        `SELECT c.id, c.author_id, c.content, c.is_anonymous, c.created_at,
+                u.name AS author_name,
+                u.name_color AS author_color, u.badge AS author_badge,
+                u.level AS author_level, u.role AS author_role,
+                u.special_title AS author_special_title, u.is_banned AS author_is_banned
+         FROM post c
+         LEFT JOIN user u ON u.id = c.author_id
+         WHERE c.parent_id = ? AND c.is_deleted = 0 AND COALESCE(u.is_banned, 0) = 0
          ORDER BY c.created_at ASC
          LIMIT ? OFFSET ?`
       )
@@ -469,8 +558,11 @@ async function handleCreateComment(ctx) {
 
   const body = await readBody(request);
   const postId = String(body.postId || '').trim();
-  let content = String(body.content || '').trim();
-  if (!postId || !content || content.length > 1000) {
+  if (!isValidNumericId(postId)) {
+    return fail('INVALID_ID', '无效的帖子 ID', 400);
+  }
+  let content = sanitizeTextInput(body.content);
+  if (!content || content.length > 1000) {
     return fail('INVALID_COMMENT', '评论内容需为 1–1000 个字符', 400);
   }
 
@@ -491,6 +583,15 @@ async function handleCreateComment(ctx) {
   if (!parent) {
     return fail('NOT_FOUND', '原帖不存在或不可评论', 404);
   }
+  if (parent.block_is_private === 1 && !hasPerm(user.permissions, PERM.MANAGE_BLOCK)) {
+    const bm = await db
+      .prepare('SELECT permissions FROM block_member WHERE block_id = ? AND user_id = ?')
+      .bind(parent.block_id, user.id)
+      .first();
+    if (!bm || !hasBlockPerm(bm.permissions, BLOCK_PERM.POST)) {
+      return fail('FORBIDDEN', '无权在该私密板块发表评论', 403);
+    }
+  }
 
   const { config } = await getSiteConfigRow(db);
   const cid = randomId('c');
@@ -504,17 +605,38 @@ async function handleCreateComment(ctx) {
          VALUES (?, ?, ?, '', ?, ?, 'published', ?, ?)`
       )
       .bind(cid, user.id, postId, content, isAnon, now, now),
-    db.prepare('UPDATE post SET comment_count = comment_count + 1, updated_at = ? WHERE id = ?').bind(now, postId)
+    db
+      .prepare("UPDATE post SET comment_count = comment_count + 1, updated_at = ? WHERE id = ? AND is_deleted = 0 AND is_archived = 0 AND status = 'published'")
+      .bind(now, postId)
   ]);
 
+  await awardUserExp(db, user.id, COMMENT_EXP_REWARD);
   purgeApiCache({ ctx: ctx.ctx });
+  const cmtLevelInfo = computeLevelInfo((user.exp || 0) + COMMENT_EXP_REWARD, user.level);
+  const cmtTitles = resolveUserTitles({
+    level: cmtLevelInfo.level,
+    role: user.role,
+    isBanned: 0,
+    specialTitle: user.specialTitle,
+    badge: user.badge
+  });
   return ok({
     id: cid,
     content,
     createdAt: now,
     author: isAnon
-      ? { id: null, name: '匿名同学', nameColor: null, isAnonymous: true }
-      : { id: user.id, name: user.name, nameColor: user.nameColor, badge: user.badge, isAnonymous: false }
+      ? { id: null, name: '匿名同学', nameColor: null, level: null, levelTitle: null, specialTitle: null, titles: [], isAnonymous: true }
+      : {
+          id: user.id,
+          name: user.name,
+          nameColor: user.nameColor,
+          badge: user.badge,
+          level: cmtTitles.level,
+          levelTitle: cmtTitles.levelTitle,
+          specialTitle: cmtTitles.specialTitle,
+          titles: cmtTitles.titles,
+          isAnonymous: false
+        }
   });
 }
 
@@ -528,34 +650,40 @@ async function handleToggleLike(ctx) {
   const body = await readBody(request);
   const postId = String(body.id || body.targetId || '').trim();
   if (!postId) return fail('MISSING_ID', '缺少目标 ID', 400);
+  if (!isValidNumericId(postId)) return fail('INVALID_ID', '无效的目标 ID', 400);
 
   const targetPost = await findVisiblePublishedPost(db, postId, user);
   if (!targetPost) {
     return fail('NOT_FOUND', '目标帖子不存在或无权操作', 404);
   }
 
-  /* 先原子删除，未命中则原子插入，避免并发双击导致 like_count 漂移 */
-  const delRes = await db
-    .prepare("DELETE FROM post_like WHERE user_id = ? AND target_type = 'post' AND target_id = ?")
-    .bind(user.id, postId)
-    .run();
+  /* 单事务原子切换点赞并利用 ROW_COUNT() 同步计数，杜绝无锁预读竞态与并发双击导致的计数漂移 */
+  const delBatch = await db.batch([
+    db
+      .prepare("DELETE FROM post_like WHERE user_id = ? AND target_type = 'post' AND target_id = ?")
+      .bind(user.id, postId),
+    db
+      .prepare('UPDATE post SET like_count = GREATEST(0, like_count - 1) WHERE id = ? AND ROW_COUNT() > 0')
+      .bind(postId),
+    db.prepare('SELECT like_count FROM post WHERE id = ?').bind(postId)
+  ]);
 
   let liked = false;
-  if (Number(delRes.meta?.changes || 0) > 0) {
-    await db.prepare('UPDATE post SET like_count = MAX(0, like_count - 1) WHERE id = ?').bind(postId).run();
-    liked = false;
-  } else {
-    const insRes = await db
-      .prepare("INSERT OR IGNORE INTO post_like (user_id, target_type, target_id, created_at) VALUES (?, 'post', ?, ?)")
-      .bind(user.id, postId, new Date().toISOString())
-      .run();
-    if (Number(insRes.meta?.changes || 0) > 0) {
-      await db.prepare('UPDATE post SET like_count = like_count + 1 WHERE id = ?').bind(postId).run();
-    }
+  let updated = delBatch?.[2]?.results?.[0] || null;
+  if (Number(delBatch?.[0]?.meta?.changes || 0) === 0) {
+    const insBatch = await db.batch([
+      db
+        .prepare("INSERT IGNORE INTO post_like (user_id, target_type, target_id, created_at) VALUES (?, 'post', ?, ?)")
+        .bind(user.id, postId, new Date().toISOString()),
+      db
+        .prepare('UPDATE post SET like_count = like_count + 1 WHERE id = ? AND ROW_COUNT() > 0')
+        .bind(postId),
+      db.prepare('SELECT like_count FROM post WHERE id = ?').bind(postId)
+    ]);
     liked = true;
+    updated = insBatch?.[2]?.results?.[0] || updated;
   }
 
-  const updated = await db.prepare('SELECT like_count FROM post WHERE id = ?').bind(postId).first();
   purgeApiCache({ ctx: ctx.ctx });
   return ok({ liked, likeCount: Number(updated?.like_count || 0) });
 }
@@ -569,6 +697,7 @@ async function handleToggleBookmark(ctx) {
   const body = await readBody(request);
   const postId = String(body.id || body.postId || '').trim();
   if (!postId) return fail('MISSING_ID', '缺少帖子 ID', 400);
+  if (!isValidNumericId(postId)) return fail('INVALID_ID', '无效的帖子 ID', 400);
 
   const targetPost = await findVisiblePublishedPost(db, postId, user);
   if (!targetPost) {
@@ -583,7 +712,7 @@ async function handleToggleBookmark(ctx) {
   let bookmarked = false;
   if (Number(delRes.meta?.changes || 0) === 0) {
     await db
-      .prepare('INSERT OR IGNORE INTO bookmark (user_id, post_id, created_at) VALUES (?, ?, ?)')
+      .prepare('INSERT IGNORE INTO bookmark (user_id, post_id, created_at) VALUES (?, ?, ?)')
       .bind(user.id, postId, new Date().toISOString())
       .run();
     bookmarked = true;
@@ -601,6 +730,9 @@ async function handleCastVote(ctx) {
   }
   const body = await readBody(request);
   const postId = String(body.postId || '').trim();
+  if (!isValidNumericId(postId)) {
+    return fail('INVALID_ID', '无效的帖子 ID', 400);
+  }
   const rawOpt = body.optionIndex;
   const optionIndex = typeof rawOpt === 'number'
     ? rawOpt
@@ -621,40 +753,28 @@ async function handleCastVote(ctx) {
     return fail('INVALID_OPTION', '选项无效', 400);
   }
 
-  /* 先原子写入投票占位记录，防止并发重复投票；若后续更新失败则回滚占位 */
+  /* 单事务原子记录投票占位并执行 JSON1 递增，杜绝并发重复投票、计数丢失与半失败孤儿占位 */
   const votedKey = `${postId}`;
-  const insertRes = await db
-    .prepare("INSERT OR IGNORE INTO post_like (user_id, target_type, target_id, created_at) VALUES (?, 'poll', ?, ?)")
-    .bind(user.id, votedKey, new Date().toISOString())
-    .run();
-  if (!insertRes.meta || Number(insertRes.meta.changes || 0) === 0) {
+  const votePath = `$.options[${optionIndex}].votes`;
+  const batchRes = await db.batch([
+    db
+      .prepare("INSERT IGNORE INTO post_like (user_id, target_type, target_id, created_at) VALUES (?, 'poll', ?, ?)")
+      .bind(user.id, votedKey, new Date().toISOString()),
+    db
+      .prepare(
+        `UPDATE post
+         SET poll_json = JSON_SET(poll_json, ?, COALESCE(CAST(JSON_EXTRACT(poll_json, ?) AS SIGNED), 0) + 1)
+         WHERE id = ? AND ROW_COUNT() > 0`
+      )
+      .bind(votePath, votePath, postId),
+    db.prepare('SELECT poll_json FROM post WHERE id = ?').bind(postId)
+  ]);
+
+  if (Number(batchRes?.[0]?.meta?.changes || 0) === 0) {
     return fail('ALREADY_VOTED', '你已经参与过该投票', 409);
   }
 
-  /* 使用 SQLite JSON1 原子递增，防止多用户并发投票丢失更新 */
-  const votePath = `$.options[${optionIndex}].votes`;
-  try {
-    await db
-      .prepare(
-        `UPDATE post
-         SET poll_json = json_set(poll_json, ?, COALESCE(CAST(json_extract(poll_json, ?) AS INTEGER), 0) + 1)
-         WHERE id = ?`
-      )
-      .bind(votePath, votePath, postId)
-      .run();
-  } catch (voteErr) {
-    try {
-      await db
-        .prepare("DELETE FROM post_like WHERE user_id = ? AND target_type = 'poll' AND target_id = ?")
-        .bind(user.id, votedKey)
-        .run();
-    } catch {
-      /* 回滚尽力而为 */
-    }
-    throw voteErr;
-  }
-
-  const refreshed = await db.prepare('SELECT poll_json FROM post WHERE id = ?').bind(postId).first();
+  const refreshed = batchRes?.[2]?.results?.[0] || null;
   let nextPoll = poll;
   try {
     nextPoll = JSON.parse(refreshed?.poll_json || row.poll_json);
@@ -681,7 +801,8 @@ async function handleSearchPosts({ db, url, user }) {
     'p.parent_id IS NULL',
     'p.is_deleted = 0',
     'p.is_archived = 0',
-    "p.status = 'published'"
+    "p.status = 'published'",
+    'COALESCE(u.is_banned, 0) = 0'
   ];
   const whereBinds = [];
 
@@ -694,7 +815,7 @@ async function handleSearchPosts({ db, url, user }) {
     whereBinds.push(user.id, user.id);
     if (!hasPerm(user.permissions, PERM.MANAGE_BLOCK)) {
       whereClauses.push(
-        '(COALESCE(b.is_private, 0) = 0 OR EXISTS (SELECT 1 FROM block_member bm WHERE bm.block_id = b.id AND bm.user_id = ?))'
+        '(COALESCE(b.is_private, 0) = 0 OR EXISTS (SELECT 1 FROM block_member bm WHERE bm.block_id = b.id AND bm.user_id = ? AND (CAST(bm.permissions AS SIGNED) & 1) = 1))'
       );
       whereBinds.push(user.id);
     }
@@ -708,7 +829,7 @@ async function handleSearchPosts({ db, url, user }) {
   for (const term of terms) {
     const pat = `%${escapeLike(term)}%`;
     whereClauses.push(
-      "(p.title LIKE ? ESCAPE '\\' OR p.content LIKE ? ESCAPE '\\' OR (p.is_anonymous = 0 AND u.name LIKE ? ESCAPE '\\') OR b.name LIKE ? ESCAPE '\\')"
+      "(p.title LIKE ? ESCAPE '!' OR p.content LIKE ? ESCAPE '!' OR (p.is_anonymous = 0 AND u.name LIKE ? ESCAPE '!') OR b.name LIKE ? ESCAPE '!')"
     );
     whereBinds.push(pat, pat, pat, pat);
   }
@@ -716,16 +837,23 @@ async function handleSearchPosts({ db, url, user }) {
   const fullPat = `%${escapeLike(q)}%`;
   const firstPat = `%${escapeLike(terms[0])}%`;
   const scoreExpr = `(
-    (CASE WHEN p.title LIKE ? ESCAPE '\\' THEN 100 ELSE 0 END) +
-    (CASE WHEN p.content LIKE ? ESCAPE '\\' THEN 40 ELSE 0 END) +
-    (CASE WHEN p.title LIKE ? ESCAPE '\\' THEN 25 ELSE 0 END) +
+    (CASE WHEN p.title LIKE ? ESCAPE '!' THEN 100 ELSE 0 END) +
+    (CASE WHEN p.content LIKE ? ESCAPE '!' THEN 40 ELSE 0 END) +
+    (CASE WHEN p.title LIKE ? ESCAPE '!' THEN 25 ELSE 0 END) +
     (CASE WHEN p.is_pinned = 1 THEN 10 ELSE 0 END)
   )`;
 
   const rows = await db
     .prepare(
-      `SELECT p.*, u.name AS author_name, u.student_id AS author_student_id,
+      `SELECT p.id, p.author_id, p.block_id, p.parent_id, p.title,
+              SUBSTR(p.content, 1, 300) AS content,
+              p.media_json, p.poll_json, p.is_anonymous, p.visibility, p.is_pinned,
+              p.status, p.review_reason, p.like_count, p.comment_count,
+              p.is_deleted, p.is_archived, p.created_at, p.updated_at,
+              u.name AS author_name,
               u.name_color AS author_color, u.badge AS author_badge,
+              u.level AS author_level, u.role AS author_role,
+              u.special_title AS author_special_title, u.is_banned AS author_is_banned,
               b.name AS block_name, b.slug AS block_slug, b.is_private AS block_is_private
        FROM post p
        LEFT JOIN user u ON u.id = p.author_id
@@ -747,21 +875,45 @@ async function handleSearchPosts({ db, url, user }) {
 }
 
 async function handleGetUserProfile({ db, url, user }) {
-  const uid = url.searchParams.get('id') || (user && user.id);
-  if (!uid) return fail('NOT_FOUND', '未指定用户', 404);
+  const uid = String(url.searchParams.get('id') || (user && user.id) || '').trim();
+  if (!uid || uid.length > 64) return fail('NOT_FOUND', '未指定用户', 404);
   const u = await db
-    .prepare('SELECT id, name, role, level, name_color, badge, created_at FROM user WHERE id = ?')
+    .prepare(
+      `SELECT id, name, role, level, exp, name_color, badge, special_title, is_banned,
+              checkin_streak, total_checkins, last_checkin_date, created_at
+       FROM user WHERE id = ?`
+    )
     .bind(uid)
     .first();
   if (!u) return fail('NOT_FOUND', '用户不存在', 404);
   const canSeeRole = user && (user.id === u.id || hasPerm(user.permissions, PERM.ACCESS_ADMIN));
+  if (u.is_banned === 1 && !canSeeRole) {
+    return fail('NOT_FOUND', '用户不存在', 404);
+  }
+  const levelInfo = computeLevelInfo(u.exp, u.level);
+  const titleInfo = resolveUserTitles({
+    level: levelInfo.level,
+    role: u.role,
+    isBanned: u.is_banned,
+    specialTitle: u.special_title,
+    badge: u.badge
+  });
   return ok({
     id: u.id,
     name: u.name,
     ...(canSeeRole ? { role: u.role } : {}),
-    level: u.level,
+    level: levelInfo.level,
+    exp: levelInfo.exp,
+    levelInfo,
     nameColor: u.name_color,
     badge: u.badge,
+    specialTitle: titleInfo.specialTitle,
+    levelTitle: titleInfo.levelTitle,
+    titles: titleInfo.titles,
+    isBanned: u.is_banned === 1,
+    checkinStreak: Number(u.checkin_streak || 0),
+    totalCheckins: Number(u.total_checkins || 0),
+    lastCheckinDate: u.last_checkin_date || null,
     createdAt: u.created_at
   });
 }

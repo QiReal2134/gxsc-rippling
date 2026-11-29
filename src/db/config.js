@@ -1,6 +1,8 @@
 /* ==========================================================================
-   DB Config · 站点配置读写与校验兜底（docs/theme.md, docs/recommend.md, docs/login-wall.md）
+   DB Config · 站点配置读写与校验兜底（docs/ui.md, docs/recommend.md, docs/login-wall.md）
    ========================================================================== */
+
+import { sanitizeTextInput } from '../shared/http.js';
 
 export const DEFAULT_WEIGHTS = {
   like: 2,
@@ -8,28 +10,30 @@ export const DEFAULT_WEIGHTS = {
   follow: 4,
   block: 2,
   time: 5,
-  random: 1
+  random: 1,
 };
 
 export const DEFAULT_TYPE_BONUS = {
   post: 0,
   confession: 5,
   timeline: 8,
-  vote: 6
+  vote: 6,
 };
 
 export const DEFAULT_SITE_CONFIG = {
-  siteName: '西街口',
-  siteIntro: '本校同学自己的灌水、捞人、避雷与二手集散地',
+  siteName: '三初校园墙',
+  siteIntro: '三初同学自己的日常交流、表白、寻物与校园动态墙',
   siteTheme: 'light',
   loginWall: 'hard',
   allowAnonymous: true,
   perPage: 20,
+  posterEnabled: true,
+  posterSlides: [{ url: '/poster-default.png', link: '' }],
   studentIdPattern: '^[A-Za-z0-9._@-]{4,32}$',
   studentIdHint: '请输入 4–32 位学号、工号或校园邮箱',
   archiveDays: 365,
   recommendWeights: { ...DEFAULT_WEIGHTS },
-  recommendTypeBonus: { ...DEFAULT_TYPE_BONUS }
+  recommendTypeBonus: { ...DEFAULT_TYPE_BONUS },
 };
 
 function clampNum(val, fallback, min = 0, max = 1000) {
@@ -47,7 +51,7 @@ export function normalizeWeights(raw) {
     follow: clampNum(src.follow, DEFAULT_WEIGHTS.follow),
     block: clampNum(src.block, DEFAULT_WEIGHTS.block),
     time: clampNum(src.time, DEFAULT_WEIGHTS.time),
-    random: clampNum(src.random, DEFAULT_WEIGHTS.random)
+    random: clampNum(src.random, DEFAULT_WEIGHTS.random),
   };
 }
 
@@ -57,7 +61,7 @@ export function normalizeTypeBonus(raw) {
     post: clampNum(src.post, DEFAULT_TYPE_BONUS.post),
     confession: clampNum(src.confession, DEFAULT_TYPE_BONUS.confession),
     timeline: clampNum(src.timeline, DEFAULT_TYPE_BONUS.timeline),
-    vote: clampNum(src.vote, DEFAULT_TYPE_BONUS.vote)
+    vote: clampNum(src.vote, DEFAULT_TYPE_BONUS.vote),
   };
 }
 
@@ -161,6 +165,37 @@ function sanitizeRegexPattern(raw, fallback) {
   }
 }
 
+function sanitizePosterUrl(raw, fallback = '') {
+  const s = String(raw || '').trim().slice(0, 500);
+  if (!s) return fallback;
+  if (/^\/[^/\s\\]/.test(s)) return s;
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.href;
+  } catch {}
+  return fallback;
+}
+
+function normalizePosterSlides(rawSlides, legacyUrl, legacyLink) {
+  if (Array.isArray(rawSlides)) {
+    const out = [];
+    for (const item of rawSlides) {
+      if (!item || typeof item !== 'object') continue;
+      const url = sanitizePosterUrl(item.url, '');
+      if (!url) continue;
+      const link = sanitizePosterUrl(item.link, '');
+      out.push({ url, link });
+      if (out.length >= 10) break;
+    }
+    return out;
+  }
+  if (legacyUrl !== undefined && legacyUrl !== null) {
+    const url = sanitizePosterUrl(legacyUrl, '');
+    return url ? [{ url, link: sanitizePosterUrl(legacyLink, '') }] : [];
+  }
+  return DEFAULT_SITE_CONFIG.posterSlides.map((s) => ({ ...s }));
+}
+
 export function normalizeConfig(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const wall = src.loginWall === 'none' || src.loginWall === 'soft' || src.loginWall === 'hard'
@@ -169,24 +204,75 @@ export function normalizeConfig(raw) {
   const theme = src.siteTheme === 'dark' ? 'dark' : 'light';
   const perPage = [10, 20, 30, 50].includes(Number(src.perPage)) ? Number(src.perPage) : 20;
 
+  const cleanName = sanitizeTextInput(src.siteName || '', { singleLine: true });
+  const cleanIntro = src.siteIntro !== undefined && src.siteIntro !== null
+    ? sanitizeTextInput(src.siteIntro)
+    : DEFAULT_SITE_CONFIG.siteIntro;
+  const cleanHint = sanitizeTextInput(src.studentIdHint || '', { singleLine: true });
+  const posterSlides = normalizePosterSlides(src.posterSlides, src.posterUrl, src.posterLink);
+
   return {
-    siteName: String(src.siteName || DEFAULT_SITE_CONFIG.siteName).slice(0, 40),
-    siteIntro: String(src.siteIntro ?? DEFAULT_SITE_CONFIG.siteIntro).slice(0, 160),
+    siteName: (cleanName || DEFAULT_SITE_CONFIG.siteName).slice(0, 40),
+    siteIntro: cleanIntro.slice(0, 160),
     siteTheme: theme,
     loginWall: wall,
     allowAnonymous: src.allowAnonymous !== false,
     perPage,
+    posterEnabled: src.posterEnabled !== false,
+    posterSlides,
     studentIdPattern: sanitizeRegexPattern(src.studentIdPattern, DEFAULT_SITE_CONFIG.studentIdPattern),
-    studentIdHint: String(src.studentIdHint || DEFAULT_SITE_CONFIG.studentIdHint).slice(0, 120),
+    studentIdHint: (cleanHint || DEFAULT_SITE_CONFIG.studentIdHint).slice(0, 120),
     archiveDays: clampNum(src.archiveDays, 365, 7, 3650),
     recommendWeights: normalizeWeights(src.recommendWeights),
-    recommendTypeBonus: normalizeTypeBonus(src.recommendTypeBonus)
+    recommendTypeBonus: normalizeTypeBonus(src.recommendTypeBonus),
   };
+}
+
+function buildConfigPatch(partial, merged) {
+  const src = partial && typeof partial === 'object' && !Array.isArray(partial) ? partial : {};
+  const patch = {};
+  const scalarKeys = [
+    'siteName',
+    'siteIntro',
+    'siteTheme',
+    'loginWall',
+    'allowAnonymous',
+    'perPage',
+    'posterEnabled',
+    'posterSlides',
+    'studentIdPattern',
+    'studentIdHint',
+    'archiveDays',
+  ];
+  for (const k of scalarKeys) {
+    if (Object.hasOwn(src, k) && src[k] !== undefined) {
+      patch[k] = merged[k];
+    }
+  }
+  if (src.recommendWeights && typeof src.recommendWeights === 'object' && !Array.isArray(src.recommendWeights)) {
+    const rw = {};
+    for (const k of Object.keys(DEFAULT_WEIGHTS)) {
+      if (Object.hasOwn(src.recommendWeights, k) && src.recommendWeights[k] !== undefined) {
+        rw[k] = merged.recommendWeights[k];
+      }
+    }
+    if (Object.keys(rw).length) patch.recommendWeights = rw;
+  }
+  if (src.recommendTypeBonus && typeof src.recommendTypeBonus === 'object' && !Array.isArray(src.recommendTypeBonus)) {
+    const rtb = {};
+    for (const k of Object.keys(DEFAULT_TYPE_BONUS)) {
+      if (Object.hasOwn(src.recommendTypeBonus, k) && src.recommendTypeBonus[k] !== undefined) {
+        rtb[k] = merged.recommendTypeBonus[k];
+      }
+    }
+    if (Object.keys(rtb).length) patch.recommendTypeBonus = rtb;
+  }
+  return patch;
 }
 
 export async function getSiteConfigRow(db) {
   const row = await db
-    .prepare('SELECT value, initialized, updated_at FROM site_config WHERE key = ?')
+    .prepare('SELECT value, initialized, updated_at FROM site_config WHERE `key` = ?')
     .bind('site_config')
     .first();
 
@@ -194,7 +280,7 @@ export async function getSiteConfigRow(db) {
     return {
       initialized: false,
       updatedAt: '0',
-      config: normalizeConfig(DEFAULT_SITE_CONFIG)
+      config: normalizeConfig(DEFAULT_SITE_CONFIG),
     };
   }
 
@@ -206,7 +292,7 @@ export async function getSiteConfigRow(db) {
   return {
     initialized: row.initialized === 1,
     updatedAt: row.updated_at || '0',
-    config: normalizeConfig(parsed)
+    config: normalizeConfig(parsed),
   };
 }
 
@@ -220,21 +306,28 @@ export async function saveSiteConfig(db, partial, markInitialized = true) {
       : current.config.recommendWeights,
     recommendTypeBonus: partial?.recommendTypeBonus
       ? { ...current.config.recommendTypeBonus, ...partial.recommendTypeBonus }
-      : current.config.recommendTypeBonus
+      : current.config.recommendTypeBonus,
   });
+  const patchObj = buildConfigPatch(partial, merged);
   const now = new Date().toISOString();
-  const initVal = markInitialized ? 1 : (current.initialized ? 1 : 0);
+  const initVal = markInitialized || current.initialized ? 1 : 0;
 
   await db
     .prepare(
-      `INSERT INTO site_config (key, value, initialized, updated_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET
-         value = excluded.value,
-         initialized = excluded.initialized,
-         updated_at = excluded.updated_at`
+      `INSERT INTO site_config (\`key\`, value, initialized, updated_at)
+       VALUES (?, ?, ?, ?) AS new_row
+       ON DUPLICATE KEY UPDATE
+         value = JSON_MERGE_PATCH(
+           CASE WHEN JSON_VALID(site_config.value) AND JSON_TYPE(site_config.value) = 'OBJECT'
+                THEN site_config.value
+                ELSE '{}'
+           END,
+           ?
+         ),
+         initialized = new_row.initialized,
+         updated_at = new_row.updated_at`
     )
-    .bind('site_config', JSON.stringify(merged), initVal, now)
+    .bind('site_config', JSON.stringify(merged), initVal, now, JSON.stringify(patchObj))
     .run();
 
   return { initialized: initVal === 1, updatedAt: now, config: merged };

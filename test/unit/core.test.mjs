@@ -1,5 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+import { checkLoginWall, invalidateLoginWallCache } from '../../src/middleware/loginWall.js';
 
 import {
   PERM,
@@ -20,6 +26,8 @@ import {
 
 import {
   randomId,
+  randomNumericId,
+  isValidNumericId,
   randomToken,
   sha256Hex,
   hashPassword,
@@ -130,16 +138,16 @@ describe('permissions.js', () => {
   });
 
   it('computeNameColor maps admin roles and clamps levels 1..5', () => {
-    assert.equal(computeNameColor('super_admin', 1), '#B45309');
-    assert.equal(computeNameColor('admin', 3), '#B45309');
-    assert.equal(computeNameColor('user', 1), '#8A5A00');
-    assert.equal(computeNameColor('user', 2), '#1E7A4B');
-    assert.equal(computeNameColor('user', 3), '#2563EB');
-    assert.equal(computeNameColor('user', 4), '#9333EA');
-    assert.equal(computeNameColor('user', 5), '#C2410C');
-    assert.equal(computeNameColor('user', 0), '#8A5A00');
-    assert.equal(computeNameColor('user', 99), '#C2410C');
-    assert.equal(computeNameColor('user', Number.NaN), '#8A5A00');
+    assert.equal(computeNameColor('super_admin', 1), '#946600');
+    assert.equal(computeNameColor('admin', 3), '#C93E37');
+    assert.equal(computeNameColor('user', 1), '#5E5E5E');
+    assert.equal(computeNameColor('user', 2), '#008858');
+    assert.equal(computeNameColor('user', 3), '#0052D9');
+    assert.equal(computeNameColor('user', 4), '#366EF4');
+    assert.equal(computeNameColor('user', 5), '#BE5A00');
+    assert.equal(computeNameColor('user', 0), '#5E5E5E');
+    assert.equal(computeNameColor('user', 99), '#BE5A00');
+    assert.equal(computeNameColor('user', Number.NaN), '#5E5E5E');
   });
 });
 
@@ -222,6 +230,22 @@ describe('crypto.js', () => {
     const t2 = randomToken();
     assert.match(t1, /^[0-9a-f]{64}$/);
     assert.notEqual(t1, t2);
+  });
+
+  it('generates randomNumericId and rejects non-numeric injection strings', () => {
+    const num1 = randomNumericId();
+    const num2 = randomNumericId(12);
+    assert.match(num1, /^[1-9][0-9]{11}$/);
+    assert.match(num2, /^[1-9][0-9]{11}$/);
+    assert.notEqual(num1, num2);
+    assert.equal(isValidNumericId(num1), true);
+
+    assert.equal(isValidNumericId("1' OR '1'='1"), false);
+    assert.equal(isValidNumericId('<script>alert(1)</script>'), false);
+    assert.equal(isValidNumericId('../123456'), false);
+    assert.equal(isValidNumericId('012345678901'), false);
+    assert.equal(isValidNumericId('12345'), false);
+    assert.equal(isValidNumericId('p_1234567890'), false);
   });
 
   it('computes known sha256Hex digests', async () => {
@@ -499,9 +523,48 @@ describe('shared/http.js', () => {
     assert.equal(checkAccountLockout('login', acc), true);
   });
 
-  it('detects unique constraint errors and escapes LIKE wildcards', () => {
+  it('detects unique constraint errors without misclassifying FK/NOT NULL and escapes LIKE wildcards', () => {
     assert.equal(isUniqueConstraintError(new Error('SQLITE_CONSTRAINT_UNIQUE: failed')), true);
+    assert.equal(isUniqueConstraintError(new Error('UNIQUE constraint failed: user.student_id')), true);
+    assert.equal(isUniqueConstraintError(new Error('SQLITE_CONSTRAINT_PRIMARYKEY: failed')), true);
+    assert.equal(isUniqueConstraintError(new Error('FOREIGN KEY constraint failed')), false);
+    assert.equal(isUniqueConstraintError(new Error('NOT NULL constraint failed: post.content')), false);
     assert.equal(isUniqueConstraintError(new Error('network timeout')), false);
     assert.equal(escapeLike('100%_\\test'), '100\\%\\_\\\\test');
+  });
+});
+
+describe('js/markdown.js', () => {
+  const mdPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../js/markdown.js');
+  const mdCode = fs.readFileSync(mdPath, 'utf8');
+  const sandbox = { window: {} };
+  vm.runInNewContext(mdCode, sandbox);
+  const { render, strip } = sandbox.window.Markdown;
+
+  it('renders === lines without infinite loop and supports hr/XSS safety', () => {
+    assert.equal(render('==='), '<p>===</p>');
+    assert.equal(render('title\n===\nnext'), '<p>title<br>===<br>next</p>');
+    assert.equal(render('---'), '<hr>');
+    const xss = render('[click](javascript:alert(1)) <script>alert(1)</script>');
+    assert.equal(xss.includes('<script>'), false);
+    assert.equal(xss.includes('javascript:'), false);
+    assert.equal(strip('# Title\n**bold**'), 'Title bold');
+  });
+});
+
+describe('middleware/loginWall.js', () => {
+  it('isolates wall cache per db instance and invalidates cleanly', async () => {
+    invalidateLoginWallCache();
+    const dbHard = createMockDb({
+      firstResult: { initialized: 1, value: JSON.stringify({ loginWall: 'hard' }), updated_at: '1' }
+    });
+    const dbNone = createMockDb({
+      firstResult: { initialized: 1, value: JSON.stringify({ loginWall: 'none' }), updated_at: '1' }
+    });
+    const req = new Request('http://localhost/api/recommend');
+    const rHard = await checkLoginWall(dbHard, req, null);
+    assert.equal(rHard.status, 401);
+    const rNone = await checkLoginWall(dbNone, req, null);
+    assert.equal(rNone, null);
   });
 });

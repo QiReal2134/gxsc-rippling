@@ -1,7 +1,7 @@
 /* ==========================================================================
    LoginWall Middleware · 三档登录墙（严格遵循 docs/login-wall.md）
    - none：游客与登录用户一致可读
-   - soft：游客仅允许读取单条帖子、评论、作者资料、单板块详情（仅 GET）
+   - soft：游客仅允许读取单条帖子、评论、作者资料、单板块详情与聊天室首屏只读预览（仅 GET，历史翻页需登录）
    - hard：游客仅允许访问白名单（auth / config / setup / bootstrap / health / permissions/me）
    - 带 10 秒进程内缓存，保存配置时立即失效
    ========================================================================== */
@@ -11,22 +11,28 @@ import { fail } from '../shared/http.js';
 import { PERM, hasPerm } from '../shared/permissions.js';
 
 const WALL_TTL_MS = 10_000;
-let wallCache = { expiresAt: 0, mode: 'none', initialized: true };
+let wallCacheVersion = 0;
+const wallCacheByDb = new WeakMap();
 
 export function invalidateLoginWallCache() {
-  wallCache.expiresAt = 0;
+  wallCacheVersion += 1;
 }
 
 async function getEffectiveWall(db) {
   const now = Date.now();
-  if (now < wallCache.expiresAt) return wallCache;
+  const cached = wallCacheByDb.get(db);
+  if (cached && cached.version === wallCacheVersion && now < cached.expiresAt) {
+    return cached;
+  }
   const { initialized, config } = await getSiteConfigRow(db);
-  wallCache = {
+  const entry = {
+    version: wallCacheVersion,
     expiresAt: now + WALL_TTL_MS,
     initialized,
-    mode: initialized ? config.loginWall : 'none' // 未初始化时豁免整面墙
+    mode: initialized ? config.loginWall : 'none', // 未初始化时豁免整面墙
   };
-  return wallCache;
+  wallCacheByDb.set(db, entry);
+  return entry;
 }
 
 const ALWAYS_ALLOW_EXACT = new Set([
@@ -35,7 +41,7 @@ const ALWAYS_ALLOW_EXACT = new Set([
   '/api/setup/initialize',
   '/api/bootstrap',
   '/api/health',
-  '/api/permissions/me'
+  '/api/permissions/me',
 ]);
 
 export async function checkLoginWall(db, request, user) {
@@ -71,3 +77,4 @@ export async function checkLoginWall(db, request, user) {
 
   return fail('UNAUTHORIZED', '当前社区访问受限，请先登录校园账号', 401);
 }
+

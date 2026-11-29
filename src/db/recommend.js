@@ -7,8 +7,9 @@
    ========================================================================== */
 
 import { getSiteConfigRow } from './config.js';
-import { canUserSeePost, listActivePinned, preloadVisibilityContext, queryByIds, serializePostItem } from './pinned.js';
+import { canUserSeePost, listActivePinned, loadViewableBlockIds, preloadVisibilityContext, queryByIds, serializePostItem } from './pinned.js';
 import { stableHashUnit } from '../shared/crypto.js';
+import { PERM, hasPerm } from '../shared/permissions.js';
 
 const FETCH_LIMIT = 300;
 const CURSOR_WINDOW_MS = 3600_000;
@@ -17,7 +18,11 @@ export async function listRecommendations(db, user, opts = {}) {
   const { config } = await getSiteConfigRow(db);
   const w = config.recommendWeights;
   const bonus = config.recommendTypeBonus;
-  const limit = Math.max(1, Math.min(50, Number(opts.limit) || config.perPage || 20));
+  const hasLimit = opts.limit !== undefined && opts.limit !== null && String(opts.limit).trim() !== '';
+  const rawLimit = hasLimit ? Number(opts.limit) : NaN;
+  const limit = Number.isFinite(rawLimit)
+    ? Math.max(1, Math.min(50, Math.floor(rawLimit)))
+    : Math.max(1, Math.min(50, Number(config.perPage) || 20));
   const blockFilter = String(opts.blockSlug || '').trim();
   const isBlockFiltered = Boolean(blockFilter && blockFilter !== 'all');
 
@@ -77,9 +82,15 @@ export async function listRecommendations(db, user, opts = {}) {
 
   /* 1. 候选池查询（板块模式下优先拉取置顶帖，避免老置顶帖超出 LIMIT 300 消失） */
   let sql = `
-    SELECT p.*,
-           u.name AS author_name, u.student_id AS author_student_id,
+    SELECT p.id, p.author_id, p.block_id, p.parent_id, p.title,
+           SUBSTR(p.content, 1, 300) AS content,
+           p.media_json, p.poll_json, p.is_anonymous, p.visibility, p.is_pinned,
+           p.status, p.review_reason, p.like_count, p.comment_count,
+           p.is_deleted, p.is_archived, p.created_at, p.updated_at,
+           u.name AS author_name,
            u.name_color AS author_color, u.badge AS author_badge,
+           u.level AS author_level, u.role AS author_role,
+           u.special_title AS author_special_title, u.is_banned AS author_is_banned,
            b.name AS block_name, b.slug AS block_slug, b.is_private AS block_is_private
     FROM post p
     LEFT JOIN user u ON u.id = p.author_id
@@ -91,8 +102,12 @@ export async function listRecommendations(db, user, opts = {}) {
   if (!user) {
     sql += " AND p.visibility = 'public' AND COALESCE(b.is_private, 0) = 0";
   } else {
-    sql += " AND (p.visibility != 'private' OR p.author_id = ?)";
-    binds.push(user.id);
+    sql += " AND (p.visibility = 'public' OR p.author_id = ? OR (p.visibility = 'selected' AND EXISTS (SELECT 1 FROM post_visibility_allow pva WHERE pva.post_id = p.id AND pva.user_id = ?)))";
+    binds.push(user.id, user.id);
+    if (!hasPerm(user.permissions, PERM.MANAGE_BLOCK)) {
+      sql += ' AND (COALESCE(b.is_private, 0) = 0 OR EXISTS (SELECT 1 FROM block_member bm WHERE bm.block_id = b.id AND bm.user_id = ? AND (CAST(bm.permissions AS SIGNED) & 1) = 1))';
+      binds.push(user.id);
+    }
   }
   if (isBlockFiltered) {
     sql += ' AND b.slug = ?';
@@ -102,14 +117,10 @@ export async function listRecommendations(db, user, opts = {}) {
     sql += ` ORDER BY p.created_at DESC LIMIT ${FETCH_LIMIT}`;
   }
 
-  const myBlockSet = new Set();
-  const [postRes, memberBlocksRes] = await Promise.all([
+  const [postRes, myBlockSet] = await Promise.all([
     db.prepare(sql).bind(...binds).all(),
-    user
-      ? db.prepare('SELECT block_id FROM block_member WHERE user_id = ?').bind(user.id).all()
-      : Promise.resolve({ results: [] })
+    user ? loadViewableBlockIds(db, user.id) : Promise.resolve(new Set()),
   ]);
-  for (const r of memberBlocksRes.results || []) myBlockSet.add(r.block_id);
 
   const postRows = postRes.results || [];
 
@@ -143,7 +154,7 @@ export async function listRecommendations(db, user, opts = {}) {
              LIMIT 100`
           )
           .bind(nowIso)
-          .all()
+          .all(),
       ]);
 
       const pinnedRows = pinnedPostsRes.results || [];
@@ -169,7 +180,7 @@ export async function listRecommendations(db, user, opts = {}) {
   if (user) {
     const candidatePostIds = [
       ...postRows.map((r) => r.id),
-      ...pinned.filter((p) => p.type === 'post').map((p) => p.id)
+      ...pinned.filter((p) => p.type === 'post').map((p) => p.id),
     ];
     const candidateAuthorIds = postRows
       .filter((r) => r.is_anonymous === 0 && r.author_id)
@@ -180,20 +191,20 @@ export async function listRecommendations(db, user, opts = {}) {
         db,
         candidateAuthorIds,
         (ph) => `SELECT following_id FROM follow WHERE follower_id = ? AND following_id IN (${ph})`,
-        [user.id]
+        [user.id],
       ),
       queryByIds(
         db,
         candidatePostIds,
         (ph) => `SELECT target_id FROM post_like WHERE user_id = ? AND target_type = 'post' AND target_id IN (${ph})`,
-        [user.id]
+        [user.id],
       ),
       queryByIds(
         db,
         candidatePostIds,
         (ph) => `SELECT post_id FROM bookmark WHERE user_id = ? AND post_id IN (${ph})`,
-        [user.id]
-      )
+        [user.id],
+      ),
     ]);
     for (const r of follows) followedSet.add(r.following_id);
     for (const r of likes) likedSet.add(r.target_id);
@@ -213,13 +224,12 @@ export async function listRecommendations(db, user, opts = {}) {
     const timeDecay = 1 / (1 + hours / 24);
     const isFollowed = row.is_anonymous === 0 && followedSet.has(row.author_id) ? 1 : 0;
     const isSameBlock = row.block_id && myBlockSet.has(row.block_id) ? 1 : 0;
-    const typeBonus = row.poll_json
-      ? bonus.vote
-      : row.block_slug === 'confession'
-        ? bonus.confession
-        : row.block_slug === 'event'
-          ? bonus.timeline
-          : bonus.post;
+    let typeBonus = bonus.post;
+    if (row.poll_json) {
+      typeBonus = bonus.vote;
+    } else if (row.block_slug === 'confession') {
+      typeBonus = bonus.confession;
+    }
 
     const rawScore =
       Number(row.like_count || 0) * w.like +
@@ -235,16 +245,20 @@ export async function listRecommendations(db, user, opts = {}) {
       row,
       {
         liked: likedSet.has(row.id),
-        bookmarked: bookmarkedSet.has(row.id)
+        bookmarked: bookmarkedSet.has(row.id),
       },
-      { excerptLimit: 600 }
+      { excerptLimit: 600 },
     );
     item.score = score;
     scored.push(item);
   }
 
   /* 板块筛选模式下：板块内置顶优先（docs/pinning.md） */
-  const cmpId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const cmpId = (a, b) => {
+    if (a.id < b.id) return -1;
+    if (a.id > b.id) return 1;
+    return 0;
+  };
   if (isBlockFiltered) {
     scored.sort((a, b) => {
       if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
@@ -276,9 +290,12 @@ export async function listRecommendations(db, user, opts = {}) {
 
   const pageItems = filtered.slice(0, limit);
   const last = pageItems[pageItems.length - 1];
-  const nextCursor = filtered.length > limit && last
-    ? (isBlockFiltered ? `${last.isPinned ? 1 : 0}:${nowMs}:${last.score}:${last.id}` : `${nowMs}:${last.score}:${last.id}`)
-    : null;
+  let nextCursor = null;
+  if (filtered.length > limit && last) {
+    nextCursor = isBlockFiltered
+      ? `${last.isPinned ? 1 : 0}:${nowMs}:${last.score}:${last.id}`
+      : `${nowMs}:${last.score}:${last.id}`;
+  }
 
   for (const p of pinned) {
     if (p.type === 'post') {
@@ -289,3 +306,4 @@ export async function listRecommendations(db, user, opts = {}) {
 
   return { pinned, items: pageItems, nextCursor };
 }
+

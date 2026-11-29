@@ -81,17 +81,30 @@ export function resolveCdnConfig(env = {}) {
   };
 }
 
-export function buildCspHeader(cdnOrigins = []) {
+export const INLINE_SCRIPT_HASHES = [
+  "'sha256-mQKRpTuOESQsD0vmhvLKt9vG0Po6gcxmPjp9s9HJLKg='", // admin.html#1
+  "'sha256-uaPU89fNYm7g3HtkphcsbcP3zpWotOSJwiYq5TdTUT8='", // admin.html#2
+  "'sha256-RRRUYdPUXAH11/DvF4e860AETte+cMz0KHy2vg680H8='", // chat.html#1
+  "'sha256-ypLYRor6ZgzJG/34I843rc/dx6t2VC/OMHNR9cSjc8A='", // compose.html#1
+  "'sha256-o8hsCf4JC3ojyDaDa8+iqicMf5btkRqefQyBxfCjqbU='", // index.html#1
+  "'sha256-EX/eeOGWxNfyTdc3omX5sxxfwjzMDJf+ZT73u7EM6DY='", // post.html#1
+  "'sha256-LivnWOvM6Xm+LrwdPdRP4W/ohxI8j54Tn7JeRfqV5Xw='", // toast-preview.html#1
+  "'sha256-KYrCf3h4BaXyB8Iv9SIQj9UXQ396WT9UyWawjvY+f2o='"  // tokens.html#1
+];
+
+export function buildCspHeader(cdnOrigins = [], scriptHashes = INLINE_SCRIPT_HASHES) {
   const extra = cdnOrigins.length ? ` ${cdnOrigins.join(' ')}` : '';
+  const hashes = (Array.isArray(scriptHashes) && scriptHashes.length ? scriptHashes : INLINE_SCRIPT_HASHES).join(' ');
   return [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline' 'unsafe-eval'${extra}`,
+    `script-src 'self' ${hashes}${extra}`,
     `style-src 'self' 'unsafe-inline'${extra}`,
     `img-src 'self' https: data:${extra}`,
     `font-src 'self' data:${extra}`,
     `connect-src 'self'${extra}`,
     "object-src 'none'",
     "base-uri 'self'",
+    "form-action 'self'",
     "frame-ancestors 'self'"
   ].join('; ');
 }

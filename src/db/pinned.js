@@ -4,9 +4,31 @@
    - 大事记 / 投票置顶：pinned_item 表未过期行
    ========================================================================== */
 
-import { hasPerm, PERM } from '../shared/permissions.js';
+import { BLOCK_PERM, hasBlockPerm, hasPerm, PERM } from '../shared/permissions.js';
+import { resolveUserTitles } from '../shared/levels.js';
 
 const IN_CHUNK = 80;
+
+export async function loadViewableBlockIds(db, userId) {
+  const set = new Set();
+  if (!userId) return set;
+  const res = await db.prepare('SELECT block_id, permissions FROM block_member WHERE user_id = ?').bind(userId).all();
+  for (const r of res.results || []) {
+    if (hasBlockPerm(r.permissions, BLOCK_PERM.VIEW)) {
+      set.add(r.block_id);
+    }
+  }
+  return set;
+}
+
+export async function canUserViewPrivateBlock(db, blockId, userId) {
+  if (!blockId || !userId) return false;
+  const mem = await db
+    .prepare('SELECT permissions FROM block_member WHERE block_id = ? AND user_id = ?')
+    .bind(blockId, userId)
+    .first();
+  return Boolean(mem && hasBlockPerm(mem.permissions, BLOCK_PERM.VIEW));
+}
 
 export async function queryByIds(db, ids, buildSql, extraBinds = []) {
   const unique = [...new Set((ids || []).filter(Boolean))];
@@ -28,22 +50,37 @@ export function formatPostAuthor(row) {
       name: '匿名同学',
       nameColor: null,
       badge: null,
-      isAnonymous: true
+      level: null,
+      levelTitle: null,
+      specialTitle: null,
+      titles: [],
+      isAnonymous: true,
     };
   }
+  const titleInfo = resolveUserTitles({
+    level: row.author_level || 1,
+    role: row.author_role || 'user',
+    isBanned: row.author_is_banned || 0,
+    specialTitle: row.author_special_title || null,
+    badge: row.author_badge || null,
+  });
   return {
     id: row.author_id,
     name: row.author_name || '校园用户',
     nameColor: row.author_color || '#8A5A00',
     badge: row.author_badge || null,
-    isAnonymous: false
+    level: titleInfo.level,
+    levelTitle: titleInfo.levelTitle,
+    specialTitle: titleInfo.specialTitle,
+    titles: titleInfo.titles,
+    isAnonymous: false,
   };
 }
 
 export async function preloadVisibilityContext(db, postRows, user, preloadedMemberBlocks = null) {
   const ctx = {
     allowPostIds: new Set(),
-    memberBlockIds: preloadedMemberBlocks instanceof Set ? preloadedMemberBlocks : new Set()
+    memberBlockIds: preloadedMemberBlocks instanceof Set ? preloadedMemberBlocks : new Set(),
   };
   if (!user || !Array.isArray(postRows) || !postRows.length) return ctx;
 
@@ -62,17 +99,17 @@ export async function preloadVisibilityContext(db, postRows, user, preloadedMemb
         db,
         selectedIds,
         (ph) => `SELECT post_id FROM post_visibility_allow WHERE user_id = ? AND post_id IN (${ph})`,
-        [user.id]
+        [user.id],
       ).then((rows) => {
         for (const r of rows) ctx.allowPostIds.add(r.post_id);
-      })
+      }),
     );
   }
   if (needPrivateBlock) {
     tasks.push(
-      db.prepare('SELECT block_id FROM block_member WHERE user_id = ?').bind(user.id).all().then((res) => {
-        for (const r of res.results || []) ctx.memberBlockIds.add(r.block_id);
-      })
+      loadViewableBlockIds(db, user.id).then((set) => {
+        for (const id of set) ctx.memberBlockIds.add(id);
+      }),
     );
   }
   if (tasks.length) await Promise.all(tasks);
@@ -111,11 +148,8 @@ export async function canUserSeePost(db, postRow, user, ctx = null) {
       if (ctx && ctx.memberBlockIds) {
         if (!ctx.memberBlockIds.has(postRow.block_id)) return false;
       } else {
-        const mem = await db
-          .prepare('SELECT 1 AS ok FROM block_member WHERE block_id = ? AND user_id = ?')
-          .bind(postRow.block_id, user.id)
-          .first();
-        if (!mem) return false;
+        const canView = await canUserViewPrivateBlock(db, postRow.block_id, user.id);
+        if (!canView) return false;
       }
     }
   }
@@ -131,9 +165,15 @@ export async function listActivePinned(db, user, preloadedMemberBlocks = null, o
 
   const pinnedPosts = await db
     .prepare(
-      `SELECT p.*,
-              u.name AS author_name, u.student_id AS author_student_id,
+      `SELECT p.id, p.author_id, p.block_id, p.parent_id, p.title,
+              SUBSTR(p.content, 1, 300) AS content,
+              p.media_json, p.poll_json, p.is_anonymous, p.visibility, p.is_pinned,
+              p.status, p.review_reason, p.like_count, p.comment_count,
+              p.is_deleted, p.is_archived, p.created_at, p.updated_at,
+              u.name AS author_name,
               u.name_color AS author_color, u.badge AS author_badge,
+              u.level AS author_level, u.role AS author_role,
+              u.special_title AS author_special_title, u.is_banned AS author_is_banned,
               b.name AS block_name, b.slug AS block_slug, b.is_private AS block_is_private
        FROM post p
        LEFT JOIN user u ON u.id = p.author_id
@@ -178,7 +218,7 @@ export async function listActivePinned(db, user, preloadedMemberBlocks = null, o
     const res = await queryByIds(
       db,
       tlIds,
-      (ph) => `SELECT * FROM timeline WHERE id IN (${ph}) AND status = 'approved' AND is_archived = 0`
+      (ph) => `SELECT * FROM timeline WHERE id IN (${ph}) AND status = 'approved' AND is_archived = 0`,
     );
     for (const r of res) tlMap.set(r.id, r);
   }
@@ -187,7 +227,7 @@ export async function listActivePinned(db, user, preloadedMemberBlocks = null, o
       db,
       vtIds,
       (ph) => `SELECT * FROM vote WHERE (expires_at IS NULL OR expires_at > ?) AND id IN (${ph}) AND is_deleted = 0 AND is_archived = 0`,
-      [now]
+      [now],
     );
     for (const r of res) vtMap.set(r.id, r);
   }
@@ -208,12 +248,12 @@ export async function listActivePinned(db, user, preloadedMemberBlocks = null, o
         targetId: tl.id,
         id: tl.id,
         title: tl.title,
-        content: limit > 0 && tlContent.length > limit ? tlContent.slice(0, limit) + '…' : tlContent,
+        content: limit > 0 && tlContent.length > limit ? `${tlContent.slice(0, limit)}…` : tlContent,
         eventDate: tl.event_date,
         isPinned: true,
         likeCount: tl.like_count,
         commentCount: tl.comment_count,
-        createdAt: tl.created_at
+        createdAt: tl.created_at,
       });
     } else if (item.target_type === 'vote') {
       const vt = vtMap.get(item.target_id);
@@ -228,7 +268,7 @@ export async function listActivePinned(db, user, preloadedMemberBlocks = null, o
         options: safeJson(vt.options_json, []),
         expiresAt: vt.expires_at || null,
         isPinned: true,
-        createdAt: vt.created_at
+        createdAt: vt.created_at,
       });
     }
     if (out.length >= 30) break;
@@ -257,7 +297,7 @@ export function serializePostItem(row, userState = {}, opts = {}) {
   const rawContent = String(row.content || '');
   const limit = Number(opts.excerptLimit || 0);
   const contentTruncated = limit > 0 && rawContent.length > limit;
-  const content = contentTruncated ? rawContent.slice(0, limit) + '…' : rawContent;
+  const content = contentTruncated ? `${rawContent.slice(0, limit)}…` : rawContent;
   return {
     type: 'post',
     targetType: 'post',
@@ -281,6 +321,7 @@ export function serializePostItem(row, userState = {}, opts = {}) {
     liked: !!userState.liked,
     bookmarked: !!userState.bookmarked,
     createdAt: row.created_at,
-    updatedAt: row.updated_at
+    updatedAt: row.updated_at,
   };
 }
+

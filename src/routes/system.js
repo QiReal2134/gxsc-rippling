@@ -4,9 +4,20 @@
 
 import { ALL_PERMISSIONS, computeNameColor } from '../shared/permissions.js';
 import { hashPassword, randomId, safeTokenEqual } from '../shared/crypto.js';
-import { MAX_PASSWORD_LEN, checkAuthRateLimit, fail, json, ok, readBody } from '../shared/http.js';
-import { getSiteConfigRow, saveSiteConfig } from '../db/config.js';
-import { ensureDefaultBlocks } from '../db/seed.js';
+import {
+  MAX_PASSWORD_LEN,
+  checkAuthRateLimit,
+  fail,
+  isLoopbackClient,
+  isUniqueConstraintError,
+  json,
+  ok,
+  readBody,
+  sanitizeTextInput,
+  writeAudit,
+} from '../shared/http.js';
+import { getSiteConfigRow, normalizeConfig } from '../db/config.js';
+import { DEFAULT_BLOCKS } from '../db/seed.js';
 import { normalizeStudentEmail } from '../middleware/auth.js';
 import { invalidateLoginWallCache } from '../middleware/loginWall.js';
 import { purgeApiCache } from '../middleware/cache.js';
@@ -34,11 +45,12 @@ export async function handleSystemRoutes(ctx) {
     const expectedSetupToken = String(env?.SETUP_TOKEN || '').trim();
     const reqHostname = new URL(request.url).hostname.toLowerCase();
     const isLocalHost = reqHostname === 'localhost' || reqHostname === '127.0.0.1';
+    const loopbackClient = isLoopbackClient(request, env);
     const allowTokenless =
       env?.NODE_ENV !== 'production' &&
-      (env?.ALLOW_LOCAL_SETUP === 'true' || isLocalHost);
+      (env?.ALLOW_LOCAL_SETUP === 'true' || (isLocalHost && loopbackClient));
     if (!expectedSetupToken && !allowTokenless) {
-      return fail('SETUP_TOKEN_REQUIRED', '未配置 SETUP_TOKEN，已禁用免令牌初始化', 403);
+      return fail('SETUP_TOKEN_REQUIRED', '未配置 SETUP_TOKEN，已禁用非本机免令牌初始化', 403);
     }
     if (expectedSetupToken) {
       const provided = String(request.headers.get('x-setup-token') || body.setupToken || '').trim();
@@ -67,58 +79,69 @@ export async function handleSystemRoutes(ctx) {
     const pwdHash = await hashPassword(adminPwd);
     const now = new Date().toISOString();
     const uid = randomId('u');
+    const initConfig = normalizeConfig({
+      ...current.config,
+      siteName: sanitizeTextInput(body.siteName || '三初校园墙', { singleLine: true }) || '三初校园墙',
+      siteTheme: body.siteTheme || 'light',
+      studentIdPattern: body.studentIdPattern !== undefined ? body.studentIdPattern : current.config.studentIdPattern,
+      loginWall: body.loginWall || 'none',
+    });
 
-    /* 原子抢占初始化标记，防止并发初始化写入多个 super_admin */
-    const claimIns = await db
-      .prepare('INSERT OR IGNORE INTO site_config (key, value, initialized, updated_at) VALUES (?, ?, 1, ?)')
-      .bind('site_config', '{}', now)
-      .run();
-    let claimed = Number(claimIns.meta?.changes || 0) > 0;
-    if (!claimed) {
-      const claimUpd = await db
-        .prepare('UPDATE site_config SET initialized = 1, updated_at = ? WHERE key = ? AND initialized = 0')
-        .bind(now, 'site_config')
-        .run();
-      claimed = Number(claimUpd.meta?.changes || 0) > 0;
-    }
-    if (!claimed) return fail('ALREADY_INITIALIZED', '站点已完成初始化', 409);
-
+    /* 单事务原子写入初始化配置、站长账号与默认版块，杜绝半初始化死锁或并发双站长 */
+    let batchRes;
     try {
-      await db
-        .prepare(
-          `INSERT INTO user (id, student_id, email, name, password_hash, role, level, name_color, badge, permissions, created_at, updated_at)
-           VALUES (?, ?, ?, '站长', ?, 'super_admin', 6, ?, '站长', ?, ?, ?)`
-        )
-        .bind(uid, studentId, email, pwdHash, computeNameColor('super_admin', 6), ALL_PERMISSIONS.toString(), now, now)
-        .run();
-
-      await ensureDefaultBlocks(db, now);
-
-      const saved = await saveSiteConfig(
-        db,
-        {
-          siteName: body.siteName || '校园论坛',
-          siteTheme: body.siteTheme || 'light',
-          studentIdPattern: body.studentIdPattern,
-          loginWall: body.loginWall || 'none'
-        },
-        true
-      );
-
-      invalidateLoginWallCache();
-      purgeApiCache({ ctx: ctx.ctx });
-      return ok({ initialized: true, config: saved.config });
+      batchRes = await db.batch([
+        db
+          .prepare(
+            `INSERT INTO site_config (\`key\`, value, initialized, updated_at)
+             VALUES (?, ?, 1, ?) AS new_row
+             ON DUPLICATE KEY UPDATE
+               value = IF(site_config.initialized = 0, new_row.value, site_config.value),
+               initialized = 1,
+               updated_at = IF(site_config.initialized = 0, new_row.updated_at, site_config.updated_at)`
+          )
+          .bind('site_config', JSON.stringify(initConfig), now),
+        db
+          .prepare(
+            `INSERT INTO user (id, student_id, email, name, password_hash, role, level, exp, name_color, badge, special_title, permissions, created_at, updated_at)
+             SELECT ?, ?, ?, '站长', ?, 'super_admin', 6, 1200, ?, '站长', 'Ownner', ?, ?, ?
+             FROM DUAL
+             WHERE ROW_COUNT() > 0
+               AND NOT EXISTS (SELECT 1 FROM (SELECT 1 FROM user WHERE role = 'super_admin' LIMIT 1) AS existing_sa)`
+          )
+          .bind(uid, studentId, email, pwdHash, computeNameColor('super_admin', 6), ALL_PERMISSIONS.toString(), now, now),
+        ...DEFAULT_BLOCKS.map((b) =>
+          db
+            .prepare(
+              `INSERT IGNORE INTO block (id, slug, name, description, is_anonymous, sort_order, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`
+            )
+            .bind(b[0], b[1], b[2], b[3], b[4], b[5], now),
+        ),
+      ]);
     } catch (initErr) {
-      try {
-        await db.batch([
-          db.prepare('DELETE FROM user WHERE id = ?').bind(uid),
-          db.prepare('UPDATE site_config SET initialized = 0 WHERE key = ?').bind('site_config')
-        ]);
-      } catch {
-        /* 回滚尽力而为 */
+      if (isUniqueConstraintError(initErr)) {
+        return fail('ACCOUNT_EXISTS', '该管理员学号或邮箱已存在', 409);
       }
       throw initErr;
     }
+
+    if (Number(batchRes?.[0]?.meta?.changes || 0) === 0) {
+      return fail('ALREADY_INITIALIZED', '站点已完成初始化', 409);
+    }
+
+    await writeAudit(
+      db,
+      { id: uid, name: '站长' },
+      'setup_initialize',
+      'site_config',
+      'site_config',
+      `完成站点首次初始化（站长学号：${studentId}）`
+    );
+
+    invalidateLoginWallCache();
+    purgeApiCache({ ctx: ctx.ctx });
+    return ok({ initialized: true, config: initConfig });
   }
 
   if (path === '/api/config' && method === 'GET') {
@@ -135,12 +158,14 @@ export async function handleSystemRoutes(ctx) {
     const { initialized, config, updatedAt } = await getSiteConfigRow(db);
     return json({
       initialized,
-      demoMode: env?.AUTO_SEED === 'true' && env?.NODE_ENV !== 'production',
+      demoMode: env?.AUTO_SEED === 'true' && env?.NODE_ENV !== 'production' && isLoopbackClient(request, env),
+      inviteRequired: Boolean(String(env?.REGISTER_INVITE_CODE || '').trim()),
       config: { ...config, updatedAt },
       session: session ? { id: session.id, expiresAt: session.expiresAt, user } : null,
-      permissions: user ? user.permissions : '0'
+      permissions: user ? user.permissions : '0',
     });
   }
 
   return null;
 }
+

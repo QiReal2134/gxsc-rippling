@@ -23,19 +23,21 @@ function cookieHeader(setCookieHeader) {
 
 async function api(pathname, { method = 'GET', body, cookie = '' } = {}) {
   const headers = {};
-  if (cookie) headers['Cookie'] = cookie;
+  if (cookie) headers.Cookie = cookie;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${BASE}${pathname}`, {
     method,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => ({}));
   return { status: res.status, headers: res.headers, json, setCookie: cookieHeader(res.headers.get('set-cookie')) };
 }
 
 const checks = [];
-function pass(name) { checks.push(name); }
+function pass(name) {
+  checks.push(name);
+}
 
 try {
   ({ server, db } = createCampusServer({ dbPath: tmpDb, ipRateLimit: 0 }));
@@ -56,20 +58,20 @@ try {
   for (const item of rec1.json.data.items) {
     assert.ok(!pinnedIds.has(item.id), '推荐流正文剔除了置顶项，不重复出现');
   }
-  const anonPost = rec1.json.data.items.find((p) => p.id === 'p_confess_ginkgo');
+  const anonPost = rec1.json.data.items.find((p) => p.id === '627193845012');
   assert.ok(anonPost && anonPost.author.isAnonymous === true && anonPost.author.id === null && anonPost.author.nameColor === null);
   pass('GET /api/recommend 置顶去重与表白墙匿名隐私抹除');
 
   const blockList = await api('/api/block/list');
   const slugs = (blockList.json.data.items || []).map((b) => b.slug);
-  assert.deepEqual(slugs, ['discussion', 'event', 'confession'], '仅保留讨论帖 / 重大事件 / 表白墙三大版块');
-  pass('GET /api/block/list 仅保留 讨论帖 / 重大事件 / 表白墙');
+  assert.deepEqual(slugs, ['discussion', 'confession'], '仅保留讨论 / 表白墙两大版块');
+  pass('GET /api/block/list 仅保留 讨论 / 表白墙');
 
   const rec2 = await api('/api/recommend');
   assert.equal(rec2.headers.get('x-edge-cache'), 'HIT');
   pass('边缘缓存 X-Edge-Cache: MISS -> HIT 正常生效');
 
-  /* 2. 新学生注册、发讨论帖、点赞、收藏、评论 + 重大事件必须经管理员审核 */
+  /* 2. 新学生注册、发讨论、点赞、收藏、评论 + 命中转审词必须经管理员审核 */
   const reg = await api('/api/auth/register', {
     method: 'POST',
     body: { nickname: '陈星河', account: '20240999', password: 'password123' }
@@ -88,19 +90,19 @@ try {
   assert.equal(newPost.json.data.status, 'published');
   const createdId = newPost.json.data.id;
 
-  const pendingEvent = await api('/api/post', {
+  const pendingPost = await api('/api/post', {
     method: 'POST',
     cookie: stuCookie,
-    body: { block: 'event', title: '校园科技节开幕式时间变更通知', content: '调整至本周日下午两点在礼堂举行。', isAnonymous: false }
+    body: { block: 'discussion', title: '校园科技节开幕式时间变更通知', content: '包含违禁测试词，等待管理员审核。', isAnonymous: false }
   });
-  assert.equal(pendingEvent.status, 200);
-  assert.equal(pendingEvent.json.data.status, 'pending', '普通用户发布重大事件必须进入 pending 待审核');
-  assert.equal(pendingEvent.json.data.needsReview, true);
-  const eventId = pendingEvent.json.data.id;
+  assert.equal(pendingPost.status, 200);
+  assert.equal(pendingPost.json.data.status, 'pending', '普通用户命中转审词必须进入 pending 待审核');
+  assert.equal(pendingPost.json.data.needsReview, true);
+  const pendingPostId = pendingPost.json.data.id;
 
   const recBeforeApprove = await api('/api/recommend');
-  const visibleBefore = [...recBeforeApprove.json.data.pinned, ...recBeforeApprove.json.data.items].some((p) => p.id === eventId);
-  assert.equal(visibleBefore, false, '未审核通过的重大事件不得出现在公开广场');
+  const visibleBefore = [...recBeforeApprove.json.data.pinned, ...recBeforeApprove.json.data.items].some((p) => p.id === pendingPostId);
+  assert.equal(visibleBefore, false, '未审核通过的待审帖子不得出现在公开广场');
 
   const likeRes = await api('/api/like', { method: 'POST', cookie: stuCookie, body: { id: createdId } });
   assert.equal(likeRes.json.data.liked, true);
@@ -115,9 +117,9 @@ try {
     body: { postId: createdId, content: '自己补一楼勘误说明', isAnonymous: false }
   });
   assert.equal(cmtRes.status, 200);
-  pass('讨论帖发布、点赞、收藏、评论及重大事件审核拦截通过');
+  pass('讨论发布、点赞、收藏、评论及待审拦截通过');
 
-  /* 3. 管理员审核重大事件 + 置顶安全契约 */
+  /* 3. 管理员审核待审帖子 + 置顶安全契约 */
   const unauthPin = await api('/api/post/pin', { method: 'POST', cookie: stuCookie, body: { id: createdId } });
   assert.equal(unauthPin.status, 404, '普通学生无置顶权统一返回 404');
 
@@ -131,13 +133,13 @@ try {
   const approveRes = await api('/api/admin/post-status', {
     method: 'POST',
     cookie: adminCookie,
-    body: { id: eventId, action: 'approve' }
+    body: { id: pendingPostId, action: 'approve' }
   });
   assert.equal(approveRes.status, 200);
   const recAfterApprove = await api('/api/recommend');
-  const visibleAfter = [...recAfterApprove.json.data.pinned, ...recAfterApprove.json.data.items].some((p) => p.id === eventId);
-  assert.equal(visibleAfter, true, '管理员审核通过后重大事件立即公开显示');
-  pass('管理员审核通过重大事件后公开展示');
+  const visibleAfter = [...recAfterApprove.json.data.pinned, ...recAfterApprove.json.data.items].some((p) => p.id === pendingPostId);
+  assert.equal(visibleAfter, true, '管理员审核通过后待审帖子立即公开显示');
+  pass('管理员审核通过待审帖子后公开展示');
 
   const adminPin = await api('/api/post/pin', { method: 'POST', cookie: adminCookie, body: { id: createdId } });
   assert.equal(adminPin.status, 200);
@@ -160,13 +162,13 @@ try {
 
   /* 4. 三档登录墙契约（docs/login-wall.md） */
   await api('/api/admin/config', { method: 'PUT', cookie: adminCookie, body: { loginWall: 'soft' } });
-  assert.equal((await api('/api/post?id=p_event_pinned')).status, 200, '软墙放行单帖详情');
+  assert.equal((await api('/api/post?id=849201736451')).status, 200, '软墙放行单帖详情');
   assert.equal((await api('/api/recommend')).status, 401, '软墙拦截游客推荐流');
   assert.equal((await api('/api/search?q=北馆')).status, 401, '软墙拦截游客搜索');
   assert.equal((await api('/api/recommend', { cookie: stuCookie })).status, 200, '软墙放行已登录学生');
 
   await api('/api/admin/config', { method: 'PUT', cookie: adminCookie, body: { loginWall: 'hard' } });
-  assert.equal((await api('/api/post?id=p_event_pinned')).status, 401, '硬墙拦截游客单帖详情');
+  assert.equal((await api('/api/post?id=849201736451')).status, 401, '硬墙拦截游客单帖详情');
   assert.equal((await api('/api/bootstrap')).status, 200, '硬墙放行白名单 bootstrap');
 
   await api('/api/admin/config', { method: 'PUT', cookie: adminCookie, body: { loginWall: 'none' } });
@@ -193,13 +195,15 @@ try {
     assert.ok(!pinnedAllIds.has(item.id), 'block=all 同样剔除置顶项，避免重复');
   }
 
-  const pendingCommentsGuest = await api('/api/post/comments?postId=p_event_pending');
+  const pendingCommentsGuest = await api('/api/post/comments?postId=518293047162');
   assert.equal(pendingCommentsGuest.status, 404, '游客不得读取待审核帖评论');
 
-  const ghostLike = await api('/api/like', { method: 'POST', cookie: stuCookie, body: { id: 'nonexistent_post' } });
+  const ghostLike = await api('/api/like', { method: 'POST', cookie: stuCookie, body: { id: '999999999999' } });
   assert.equal(ghostLike.status, 404, '点赞不存在帖子返回 404');
-  const ghostBm = await api('/api/bookmark', { method: 'POST', cookie: stuCookie, body: { id: 'nonexistent_post' } });
+  const ghostBm = await api('/api/bookmark', { method: 'POST', cookie: stuCookie, body: { id: '999999999999' } });
   assert.equal(ghostBm.status, 404, '收藏不存在帖子返回 404');
+  const invalidLike = await api('/api/like', { method: 'POST', cookie: stuCookie, body: { id: "1' OR '1'='1" } });
+  assert.equal(invalidLike.status, 400, '非数字注入帖子 ID 返回 400');
 
   const searchAuth = await api('/api/search?q=线性代数', { cookie: stuCookie });
   const matchedPost = (searchAuth.json.data.items || []).find((p) => p.id === createdId);
@@ -243,7 +247,7 @@ try {
     cookie: adminCookie,
     body: { id: cmtId, action: 'delete' }
   });
-  assert.equal(modCommentRes.status, 404, '审核接口不得误操作评论 ID');
+  assert.ok(modCommentRes.status === 400 || modCommentRes.status === 404, '审核接口不得误操作评论 ID');
 
   /* 4.7 逻辑 Review 回归测试（表白墙实名/并发评论 batch/游标无重复/待审帖禁赞藏/账号大小写归一化） */
   const realConfess = await api('/api/post', {
@@ -302,9 +306,9 @@ try {
     assert.ok(!p1Ids.has(it.id), '游标分页使用快照时间戳，翻页不得出现重复帖子');
   }
 
-  const likePending = await api('/api/like', { method: 'POST', cookie: adminCookie, body: { id: 'p_event_pending' } });
+  const likePending = await api('/api/like', { method: 'POST', cookie: adminCookie, body: { id: '518293047162' } });
   assert.equal(likePending.status, 404, '待审核帖子不得被点赞');
-  const bmPending = await api('/api/bookmark', { method: 'POST', cookie: adminCookie, body: { id: 'p_event_pending' } });
+  const bmPending = await api('/api/bookmark', { method: 'POST', cookie: adminCookie, body: { id: '518293047162' } });
   assert.equal(bmPending.status, 404, '待审核帖子不得被收藏');
 
   const regCase = await api('/api/auth/register', {
@@ -347,15 +351,15 @@ try {
   assert.equal(pctSearch.json.data.items.length, 0, '/api/search 必须转义 LIKE 通配符 %/_，不得匹配全表');
 
   /* 搜索优化：多词分词、版块过滤、分页与匿名隐私保护 */
-  const multiTermSearch = await api('/api/search?q=' + encodeURIComponent('线性代数 讨论帖'), { cookie: stuCookie });
+  const multiTermSearch = await api(`/api/search?q=${encodeURIComponent('线性代数 讨论')}`, { cookie: stuCookie });
   assert.equal(multiTermSearch.status, 200);
   assert.ok((multiTermSearch.json.data.items || []).some((p) => p.id === createdId), '多关键词分词（标题/正文+版块）应命中目标帖子');
 
-  const wrongBlockSearch = await api('/api/search?q=' + encodeURIComponent('线性代数') + '&block=confession', { cookie: stuCookie });
+  const wrongBlockSearch = await api(`/api/search?q=${encodeURIComponent('线性代数')}&block=confession`, { cookie: stuCookie });
   assert.equal(wrongBlockSearch.status, 200);
   assert.ok(!(wrongBlockSearch.json.data.items || []).some((p) => p.id === createdId), '按版块过滤应排除其他版块帖子');
 
-  const pagedSearch = await api('/api/search?q=' + encodeURIComponent('线性代数') + '&limit=1&offset=0', { cookie: stuCookie });
+  const pagedSearch = await api(`/api/search?q=${encodeURIComponent('线性代数')}&limit=1&offset=0`, { cookie: stuCookie });
   assert.equal(pagedSearch.status, 200);
   assert.ok((pagedSearch.json.data.items || []).length <= 1, 'limit=1 应限制返回条数');
   assert.equal(typeof pagedSearch.json.data.hasMore, 'boolean', '搜索响应应包含 hasMore 布尔字段');
@@ -383,7 +387,7 @@ try {
       return new Response(`MOCK:${new URL(req.url).pathname}`, { status: 200, headers: { 'Content-Type': 'text/html' } });
     }
   };
-  const wPostRes = await workerEntry.fetch(new Request('https://example.com/post/p_123'), { DB: db, ASSETS: mockAssets });
+  const wPostRes = await workerEntry.fetch(new Request('https://example.com/post/849201736451'), { DB: db, ASSETS: mockAssets });
   assert.equal(await wPostRes.text(), 'MOCK:/post.html', 'Worker 入口应将 /post/:id 重写至 /post.html');
   assert.equal(wPostRes.headers.get('x-content-type-options'), 'nosniff', 'Worker 静态响应应附带 X-Content-Type-Options');
   assert.equal(wPostRes.headers.get('x-frame-options'), 'SAMEORIGIN', 'Worker 静态响应应附带 X-Frame-Options');
@@ -587,7 +591,10 @@ try {
       cookie: latestBobCookie,
       body: { block: 'discussion', title: `限流测试 ${i}`, content: '测试写接口频率限制' }
     });
-    if (pr.status === 429) { hitWriteLimit = true; break; }
+    if (pr.status === 429) {
+      hitWriteLimit = true;
+      break;
+    }
   }
   assert.equal(hitWriteLimit, true, 'M-04: 发帖接口连续超出阈值应触发 429 限流');
 
@@ -853,17 +860,25 @@ try {
     let ws = null;
     try {
       let targets = null;
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 40; i += 1) {
         try {
           const r = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
-          if (r.ok) { targets = await r.json(); break; }
-        } catch {}
+          if (r.ok) {
+            targets = await r.json();
+            break;
+          }
+        } catch {
+          // wait for CDP endpoint
+        }
         await new Promise((r) => setTimeout(r, 150));
       }
       const pageTarget = Array.isArray(targets) ? targets.find((t) => t.type === 'page') : null;
       assert.ok(pageTarget && pageTarget.webSocketDebuggerUrl, 'Chrome CDP 未能在超时内暴露 page target');
       ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
-      await new Promise((r, rej) => { ws.onopen = r; ws.onerror = rej; });
+      await new Promise((r, rej) => {
+        ws.onopen = r;
+        ws.onerror = rej;
+      });
 
       let idSeq = 0;
       const pend = new Map();
@@ -873,13 +888,18 @@ try {
         if (d.id && pend.has(d.id)) {
           const { resolve, reject } = pend.get(d.id);
           pend.delete(d.id);
-          d.error ? reject(new Error(d.error.message)) : resolve(d.result);
+          if (d.error) {
+            reject(new Error(d.error.message));
+          } else {
+            resolve(d.result);
+          }
         } else if (d.method === 'Runtime.exceptionThrown') {
           pageErrors.push(d.params.exceptionDetails.text);
         }
       };
       const send = (method, params = {}) => {
-        const id = ++idSeq;
+        idSeq += 1;
+        const id = idSeq;
         ws.send(JSON.stringify({ id, method, params }));
         return new Promise((resolve, reject) => pend.set(id, { resolve, reject }));
       };
@@ -976,12 +996,59 @@ try {
       assert.equal(mdDom.hasPre, true, 'Markdown 代码块已渲染为 <pre><code>');
       assert.equal(mdDom.hasJsHref, false, 'Markdown 必须拦截 javascript: 危险链接');
 
-      // 返回广场验证不再使用帖子详情弹窗，且帖子卡片链接指向 /post/:id
+      // 返回广场验证不再使用帖子详情弹窗、测试前端每日签到落盘，并验证发帖草稿发布后不会因页面卸载复活
       await goto(`${BASE}/index.html`);
       const hasDetailDialog = await evalJs(`Boolean(document.getElementById('postDetailDialog'))`);
       assert.equal(hasDetailDialog, false, '首页已移除 #postDetailDialog 看帖弹窗');
       const firstPostHref = await evalJs(`document.querySelector('.post-title-link')?.getAttribute('href') || ''`);
       assert.ok(firstPostHref.startsWith('/post/'), '帖子标题使用语义化 /post/:id 链接');
+
+      // 点击侧栏签到按钮 -> 验证签到成功且 bootstrap 本地快照同步更新、无运行时错误
+      await evalJs(`document.getElementById('sideCheckinBtn')?.click()`);
+      await new Promise((r) => setTimeout(r, 350));
+      const checkinUi = await evalJs(`({
+        btnText: document.getElementById('sideCheckinBtn')?.textContent?.trim() || '',
+        disabled: Boolean(document.getElementById('sideCheckinBtn')?.disabled),
+        snapChecked: Boolean(JSON.parse(localStorage.getItem('rippling.bootstrap.v1') || '{}')?.session?.user?.checkedInToday)
+      })`);
+      assert.equal(checkinUi.disabled, true, '前端点击签到后按钮应立即置灰');
+      assert.equal(checkinUi.btnText, '今日已签到');
+      assert.equal(checkinUi.snapChecked, true, '前端签到后本地 bootstrap 快照必须持久化 checkedInToday=true');
+
+      // 访问独立发帖页 /compose -> 验证草稿自动暂存与发布跳转后草稿彻底清除（不被 beforeunload/pagehide 重新写回）
+      await goto(`${BASE}/compose`);
+      await evalJs(`(() => {
+        const t = document.getElementById('postTitleInput');
+        const c = document.getElementById('postContentInput');
+        t.value = 'E2E 草稿持久化与发布清理测试';
+        t.dispatchEvent(new Event('input', { bubbles: true }));
+        c.value = '测试发帖成功后卸载页面不会把已发布草稿写回 localStorage。';
+        c.dispatchEvent(new Event('input', { bubbles: true }));
+        document.getElementById('saveDraftBtn').click();
+      })()`);
+      const draftSavedBefore = await evalJs(`Boolean(localStorage.getItem('rippling.compose.draft.v1'))`);
+      assert.equal(draftSavedBefore, true, '发帖前草稿应成功暂存到 localStorage');
+
+      const navAfterSubmit = new Promise((resolve) => {
+        const fn = (ev) => {
+          if (JSON.parse(ev.data).method === 'Page.loadEventFired') {
+            ws.removeEventListener('message', fn);
+            resolve();
+          }
+        };
+        ws.addEventListener('message', fn);
+      });
+      await evalJs(`document.getElementById('submitPostBtn').click()`);
+      await navAfterSubmit;
+      await new Promise((r) => setTimeout(r, 320));
+      const afterComposeSubmit = await evalJs(`({
+        path: location.pathname,
+        leftoverDraft: localStorage.getItem('rippling.compose.draft.v1'),
+        hasNewPostInFeed: document.body.textContent.includes('E2E 草稿持久化与发布清理测试')
+      })`);
+      assert.equal(afterComposeSubmit.path, '/index.html');
+      assert.equal(afterComposeSubmit.leftoverDraft, null, '发帖成功跳转后 localStorage 草稿必须彻底清除，不得复活');
+      assert.equal(afterComposeSubmit.hasNewPostInFeed, true, '发帖成功返回广场后应绕过旧缓存立即展示新发布的帖子');
 
       // 访问独立帖子详情页 -> 验证正文、评论列表、复制链接与置顶按钮
       await goto(`${BASE}/post/${encodeURIComponent(createdId)}`);
@@ -1009,36 +1076,54 @@ try {
       assert.equal(noOverflow, true);
       await shot('final-index-390.png');
 
-      assert.equal(pageErrors.length, 0, '全流程零前端运行时异常: ' + pageErrors.join(' | '));
+      assert.equal(pageErrors.length, 0, `全流程零前端运行时异常: ${pageErrors.join(' | ')}`);
       pass('无头 Chrome 端到端交互、原地弹窗切换与多视口渲染验收通过');
     } finally {
-      try { if (ws) ws.close(); } catch {}
+      try {
+        if (ws) ws.close();
+      } catch {
+        // ignore close error
+      }
       if (proc.exitCode === null && proc.signalCode === null) {
         await new Promise((resolve) => {
           const timer = setTimeout(() => {
-            try { proc.kill('SIGKILL'); } catch {}
+            try {
+              proc.kill('SIGKILL');
+            } catch {
+              // ignore kill error
+            }
             resolve();
           }, 3000);
           proc.once('exit', () => {
             clearTimeout(timer);
             resolve();
           });
-          try { proc.kill(); } catch {
+          try {
+            proc.kill();
+          } catch {
             clearTimeout(timer);
             resolve();
           }
         });
       }
-      try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
+      try {
+        fs.rmSync(userDataDir, { recursive: true, force: true });
+      } catch {
+        // ignore cleanup error
+      }
       if (!process.env.E2E_SCREENSHOT_DIR) {
-        try { fs.rmSync(scratchOut, { recursive: true, force: true }); } catch {}
+        try {
+          fs.rmSync(scratchOut, { recursive: true, force: true });
+        } catch {
+          // ignore cleanup error
+        }
       }
     }
   }
 
   /* 12. betterLog：IP 访问归纳与 5 次/秒限流校验 */
   {
-    const rateSrv = createCampusServer({ dbPath: ':memory:' });
+    const rateSrv = createCampusServer({ dbPath: ':memory:', ipRateLimit: 5 });
     await new Promise((r) => rateSrv.server.listen(0, '127.0.0.1', r));
     try {
       const rPort = rateSrv.server.address().port;
@@ -1081,14 +1166,106 @@ try {
       rateSrv.db.close();
     }
   }
+
+  /* 13. 等级系统、共存称号（Lv1~Lv6 + Admin/Ownner/Banned）与每日签到系统校验 */
+  {
+    const guestChk = await api('/api/checkin/status');
+    assert.equal(guestChk.status, 401, '未登录不可查询签到状态');
+
+    const regChk = await api('/api/auth/register', {
+      method: 'POST',
+      body: { nickname: '签到测试员', account: '20240777', password: 'password123' }
+    });
+    assert.equal(regChk.status, 200);
+    const chkCookie = regChk.setCookie;
+    assert.deepEqual(regChk.json.data.user.titles, ['Lv1']);
+
+    const chk1 = await api('/api/checkin', { method: 'POST', cookie: chkCookie, body: {} });
+    assert.equal(chk1.status, 200);
+    assert.equal(chk1.json.data.checkedInToday, true);
+    assert.equal(chk1.json.data.streak, 1);
+    assert.equal(chk1.json.data.expGained, 15);
+    assert.equal(chk1.json.data.levelInfo.exp, 15);
+    assert.ok(chk1.json.data.todayLuck >= 1 && chk1.json.data.todayLuck <= 100, '签到应抽取 1~100 今日幸运值');
+    assert.ok(typeof chk1.json.data.dailyQuote === 'string' && chk1.json.data.dailyQuote.length > 0, '签到应生成每日一言');
+    assert.deepEqual(chk1.json.data.titles.titles, ['Lv1']);
+
+    const chkStatus = await api('/api/checkin/status', { cookie: chkCookie });
+    assert.equal(chkStatus.status, 200);
+    assert.equal(chkStatus.json.data.todayLuck, chk1.json.data.todayLuck, '同日幸运值应固定不变');
+    assert.equal(chkStatus.json.data.dailyQuote, chk1.json.data.dailyQuote, '同日每日一言应固定不变');
+
+    const chkDup = await api('/api/checkin', { method: 'POST', cookie: chkCookie, body: {} });
+    assert.equal(chkDup.status, 409, '同日重复签到必须返回 409');
+    assert.equal(chkDup.json.error?.code, 'ALREADY_CHECKED_IN');
+
+    /* 发帖 +10 EXP、评论 +5 EXP，累计到 30 EXP；管理员调整称号为 Admin + Lv4 共存 */
+    const chkPost = await api('/api/post', {
+      method: 'POST',
+      cookie: chkCookie,
+      body: { block: 'discussion', title: '签到经验测试帖', content: '测试发帖经验奖励', isAnonymous: false }
+    });
+    assert.equal(chkPost.status, 200);
+    assert.deepEqual(chkPost.json.data.author.titles, ['Lv1']);
+
+    const adminLogin = await api('/api/auth/login', {
+      method: 'POST',
+      body: { account: '20240001', password: 'admin123456' }
+    });
+    assert.equal(adminLogin.status, 200);
+    const admCookie = adminLogin.setCookie;
+    assert.deepEqual(adminLogin.json.data.user.titles, ['Lv6', 'Ownner']);
+
+    const usersRes = await api('/api/admin/users?q=20240777', { cookie: admCookie });
+    assert.equal(usersRes.status, 200);
+    const targetUser = usersRes.json.data.items.find((u) => u.studentId === '20240777');
+    assert.ok(targetUser, '管理员应能检索到新注册用户');
+
+    const patchRes = await api('/api/admin/users', {
+      method: 'PATCH',
+      cookie: admCookie,
+      body: { id: targetUser.id, specialTitle: 'Admin', level: 4 }
+    });
+    assert.equal(patchRes.status, 200);
+    assert.deepEqual(patchRes.json.data.titles, ['Lv4', 'Admin'], 'Lv1~Lv6 与 Admin 称号应共存');
+
+    const profAfter = await api(`/api/user/profile?id=${encodeURIComponent(targetUser.id)}`, { cookie: admCookie });
+    assert.equal(profAfter.status, 200);
+    assert.deepEqual(profAfter.json.data.titles, ['Lv4', 'Admin']);
+
+    /* 验证管理员下调用户等级（Lv4 -> Lv2）能够真实持久化生效，不被旧高经验值覆盖回 Lv4 */
+    const demoteRes = await api('/api/admin/users', {
+      method: 'PATCH',
+      cookie: admCookie,
+      body: { id: targetUser.id, specialTitle: null, level: 2 }
+    });
+    assert.equal(demoteRes.status, 200);
+    assert.equal(demoteRes.json.data.level, 2, '管理员下调等级应立即生效为 Lv2');
+    assert.deepEqual(demoteRes.json.data.titles, ['Lv2']);
+    const profDemoted = await api(`/api/user/profile?id=${encodeURIComponent(targetUser.id)}`, { cookie: admCookie });
+    assert.equal(profDemoted.json.data.level, 2, '查询用户资料时下调后的 Lv2 必须持久保持');
+
+    const rejectedBannedTitle = await api('/api/admin/users', {
+      method: 'PATCH',
+      cookie: admCookie,
+      body: { id: targetUser.id, specialTitle: 'Banned', level: 4 }
+    });
+    assert.equal(rejectedBannedTitle.status, 400, '已移除 Banned 称号，不应再允许授予');
+
+    pass('等级系统（Lv1~Lv6）、共存称号（Admin/Ownner）、每日一言与幸运值全链路通过');
+  }
 } finally {
   if (server) await new Promise((r) => server.close(r));
   if (db) db.close();
   for (const f of [tmpDb, `${tmpDb}-wal`, `${tmpDb}-shm`]) {
-    try { fs.rmSync(f, { force: true }); } catch {}
+    try {
+      fs.rmSync(f, { force: true });
+    } catch {
+      // ignore cleanup error
+    }
   }
 }
 
 console.log('\n=== Rippling 全栈验收通过 ===');
-for (const c of checks) console.log('  ✓ ' + c);
+for (const c of checks) console.log(`  ✓ ${c}`);
 process.exit(0);

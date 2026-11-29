@@ -1,7 +1,6 @@
 # Rippling 部署指南
 
 > 本文档说明如何将当前版本的 Rippling 部署到 **Cloudflare Worker + D1** 或 **本地 / Linux Node.js 环境**。
-> 零基础快速上手也可直接参考 [零基础部署向导](./beginner-deployment.md)。
 
 本仓库采用**零构建、零第三方服务端依赖**架构，无需运行任何前端打包命令：
 
@@ -21,7 +20,7 @@
 ### 2. 初始化与启动
 
 ```bash
-# 1. 执行本地 SQLite 迁移（自动创建 .data/ 目录并执行 migrations/001..006）
+# 1. 执行本地 SQLite 迁移（自动创建 .data/ 目录并执行 migrations/001..009）
 npm run db:migrate
 
 # 2. 启动本地全栈服务（默认 http://127.0.0.1:8788）
@@ -69,6 +68,9 @@ npm test
 - `004_forbidden_words.sql`：违禁词库表（`forbidden_word`）与索引
 - `005_chatroom.sql`：公共聊天室消息表（`chat_message`）与索引
 - `006_ip_access_log.sql`：IP 访问日志表（`ip_access_log`）与索引
+- `007_level_title_checkin.sql`：等级经验、特殊称号与每日签到表（`user_checkin`）
+- `008_checkin_quote_luck.sql`：每日签到幸运值与每日一言字段扩展
+- `009_remove_event_rename_discussion.sql`：版块收敛与存量帖子外键安全迁移
 
 在仓库根目录执行：
 
@@ -101,7 +103,7 @@ npx wrangler deploy --config wrangler.worker.jsonc
 ```bash
 curl -X POST https://你的域名/api/setup/initialize \
   -H "Content-Type: application/json" \
-  -d '{"adminStudentId":"20260001","adminPassword":"请替换为强密码","siteName":"西街口","loginWall":"hard"}'
+  -d '{"adminStudentId":"20260001","adminPassword":"请替换为强密码","siteName":"三初校园墙","loginWall":"hard"}'
 ```
 
 初始化完成后：

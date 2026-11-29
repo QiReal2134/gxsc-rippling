@@ -24,19 +24,22 @@ assert.equal(customCdn.ipHeaders[0], 'x-custom-ip');
 
 /* 2. 真实 IP 提取 */
 const aliReq = new Request('https://cdn.example.com/api/health', {
-  headers: { 'ali-cdn-real-ip': '203.0.113.10, 10.0.0.1' }
+  headers: { 'ali-cdn-real-ip': '203.0.113.10, 10.0.0.1' },
 });
 assert.equal(getClientIp(aliReq, aliCdn), '203.0.113.10');
 
 const eoCdn = resolveCdnConfig({ CDN_PROVIDER: 'edgeone' });
 const eoReq = new Request('https://example.com/api/health', {
-  headers: { 'eo-connecting-ip': '::ffff:198.51.100.22' }
+  headers: { 'eo-connecting-ip': '::ffff:198.51.100.22' },
 });
 assert.equal(getClientIp(eoReq, eoCdn), '198.51.100.22');
 
 /* 3. CSP 与缓存头策略 */
 const csp = buildCspHeader(['https://cdn.example.com']);
-assert.ok(csp.includes("script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.example.com"));
+const scriptCsp = csp.split(';').find((d) => d.trim().startsWith('script-src')) || '';
+assert.ok(scriptCsp.includes("'self'") && scriptCsp.includes("'sha256-") && scriptCsp.includes('https://cdn.example.com'));
+assert.equal(scriptCsp.includes("'unsafe-inline'"), false, 'script-src 不得启用 unsafe-inline');
+assert.equal(scriptCsp.includes("'unsafe-eval'"), false, 'script-src 不得启用 unsafe-eval');
 assert.equal(getStaticCachePolicy('/index.html', aliCdn).cdnCacheControl, 'no-store');
 assert.equal(getStaticCachePolicy('/ds.css', aliCdn).cdnCacheControl, 'public, max-age=300, stale-while-revalidate=60');
 assert.equal(getStaticCachePolicy('/vendor/vue.global.prod.js', aliCdn).cdnCacheControl, 'public, max-age=604800');
@@ -50,20 +53,20 @@ try {
     dbPath: tmpDb,
     ipRateLimit: 0,
     cdnProvider: 'aliyun',
-    cdnDomain: 'cdn.example.com'
+    cdnDomain: 'cdn.example.com',
   }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
 
   const cssRes = await fetch(`${base}/ds.css`, {
-    headers: { Host: 'cdn.example.com' }
+    headers: { Host: 'cdn.example.com' },
   });
   assert.equal(cssRes.status, 200);
   assert.ok(cssRes.headers.get('content-security-policy')?.includes('https://cdn.example.com'));
   assert.equal(cssRes.headers.get('cdn-cache-control'), 'public, max-age=300, stale-while-revalidate=60');
 
   const htmlRes = await fetch(`${base}/`, {
-    headers: { Host: 'cdn.example.com' }
+    headers: { Host: 'cdn.example.com' },
   });
   assert.equal(htmlRes.status, 200);
   assert.equal(htmlRes.headers.get('cdn-cache-control'), 'no-store');
@@ -74,9 +77,9 @@ try {
       Host: 'cdn.example.com',
       Origin: 'https://cdn.example.com',
       'Content-Type': 'application/json',
-      'Ali-CDN-Real-IP': '203.0.113.88'
+      'Ali-CDN-Real-IP': '203.0.113.88',
     },
-    body: JSON.stringify({ account: 'nonexistent', password: 'wrongpassword' })
+    body: JSON.stringify({ account: 'nonexistent', password: 'wrongpassword' }),
   });
   assert.notEqual(csrfRes.status, 403, 'CDN_DOMAIN 应自动通过 CSRF Origin 校验');
 
@@ -86,6 +89,14 @@ try {
   console.log('[verify-cdn] 全部 CDN 配置与集成测试通过。');
 } finally {
   if (server) await new Promise((r) => server.close(r));
-  try { db?.close?.(); } catch {}
-  try { fs.rmSync(tmpDb, { force: true }); } catch {}
+  try {
+    db?.close?.();
+  } catch {
+    // ignore close error
+  }
+  try {
+    fs.rmSync(tmpDb, { force: true });
+  } catch {
+    // ignore cleanup error
+  }
 }

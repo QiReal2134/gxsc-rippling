@@ -35,8 +35,8 @@ export function purgeApiCache(context = null) {
   if (edgeCache) {
     const deleteTask = Promise.allSettled([
       edgeCache.delete(`${EDGE_CACHE_ORIGIN}/api/config`),
-      edgeCache.delete(`${EDGE_CACHE_ORIGIN}/api/setup/status`)
-    ]).catch(() => {});
+      edgeCache.delete(`${EDGE_CACHE_ORIGIN}/api/setup/status`),
+    ]).catch(() => { /* ignore */ });
     context?.ctx?.waitUntil?.(deleteTask);
   }
 }
@@ -52,10 +52,17 @@ function buildClientHeaders(rawHeaders, perUser, cacheState) {
     'CDN-Cache-Control',
     perUser ? 'private' : 'public, max-age=30, stale-while-revalidate=60'
   );
+  if (perUser) {
+    const existingVary = headers.get('Vary') || '';
+    const varyParts = existingVary.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+    if (!varyParts.includes('cookie')) {
+      headers.set('Vary', existingVary ? `${existingVary}, Cookie` : 'Cookie');
+    }
+  }
   return headers;
 }
 
-export async function withApiCache(db, request, sessionToken, handler, context = null) {
+export async function withApiCache(db, request, userKey, handler, context = null) {
   if (request.method !== 'GET') return handler();
 
   const url = new URL(request.url);
@@ -75,12 +82,24 @@ export async function withApiCache(db, request, sessionToken, handler, context =
   try {
     let cacheKey = perUser ? `${path}?${url.searchParams.toString()}` : path;
     if (perUser) {
-      const { updatedAt } = await getSiteConfigRow(db);
-      const bucket = sessionToken ? (await sha256Hex(sessionToken)).slice(0, 16) : 'anon';
-      cacheKey += `|u=${bucket}|v=${updatedAt}`;
-      if (path === '/api/recommend') {
-        cacheKey += `|fv=${feedVersion}`;
+      let scopeSuffix = '';
+      if (userKey) {
+        const uid = String(userKey).split(':')[0];
+        if (uid) {
+          const [bmRows, pvaRows] = await Promise.all([
+            db.prepare('SELECT block_id, permissions FROM block_member WHERE user_id = ?').bind(uid).all(),
+            db.prepare('SELECT post_id FROM post_visibility_allow WHERE user_id = ?').bind(uid).all()
+          ]);
+          const aclTokens = [
+            ...(bmRows.results || []).map((r) => `b:${r.block_id}:${r.permissions}`),
+            ...(pvaRows.results || []).map((r) => `p:${r.post_id}`)
+          ].sort();
+          scopeSuffix = aclTokens.join(',');
+        }
       }
+      const { updatedAt } = await getSiteConfigRow(db);
+      const bucket = userKey ? (await sha256Hex(`${userKey}|${scopeSuffix}`)).slice(0, 16) : 'anon';
+      cacheKey += `|u=${bucket}|v=${updatedAt}|fv=${feedVersion}`;
     }
 
     const now = Date.now();
@@ -88,18 +107,19 @@ export async function withApiCache(db, request, sessionToken, handler, context =
     if (hit && hit.expiresAt > now) {
       return new Response(hit.body, {
         status: hit.status,
-        headers: buildClientHeaders(hit.headers, perUser, 'HIT')
+        headers: buildClientHeaders(hit.headers, perUser, 'HIT'),
       });
     }
 
-    const edgeCache = getEdgeCache();
+    /* 个性化接口仅使用进程内内存缓存与客户端私有缓存，不写入跨 isolate 共享的 caches.default */
+    const edgeCache = perUser ? null : getEdgeCache();
     const edgeReq = edgeCache ? new Request(`${EDGE_CACHE_ORIGIN}${cacheKey}`) : null;
     if (edgeCache && edgeReq) {
       const edgeHit = await edgeCache.match(edgeReq);
       if (edgeHit) {
         return new Response(edgeHit.body, {
           status: edgeHit.status,
-          headers: buildClientHeaders(edgeHit.headers, perUser, 'HIT')
+          headers: buildClientHeaders(edgeHit.headers, perUser, 'HIT'),
         });
       }
     }
@@ -112,7 +132,15 @@ export async function withApiCache(db, request, sessionToken, handler, context =
     const cleanHeaders = {};
     res.headers.forEach((val, key) => {
       const low = key.toLowerCase();
-      if (low !== 'set-cookie' && low !== 'cache-control') cleanHeaders[key] = val;
+      if (
+        low !== 'set-cookie' &&
+        low !== 'cache-control' &&
+        low !== '__proto__' &&
+        low !== 'constructor' &&
+        low !== 'prototype'
+      ) {
+        cleanHeaders[key] = val;
+      }
     });
 
     if (store.size >= MAX_CACHE_ENTRIES) pruneCache(now);
@@ -120,7 +148,7 @@ export async function withApiCache(db, request, sessionToken, handler, context =
       status: res.status,
       headers: cleanHeaders,
       body: bodyText,
-      expiresAt: now + ttlMs
+      expiresAt: now + ttlMs,
     });
 
     if (edgeCache && edgeReq) {
@@ -128,16 +156,17 @@ export async function withApiCache(db, request, sessionToken, handler, context =
       edgeHeaders.set('Cache-Control', `public, max-age=${Math.floor(ttlMs / 1000)}`);
       const putTask = edgeCache
         .put(edgeReq, new Response(bodyText, { status: res.status, headers: edgeHeaders }))
-        .catch(() => {});
+        .catch(() => { /* ignore */ });
       context?.ctx?.waitUntil?.(putTask);
     }
 
     return new Response(bodyText, {
       status: res.status,
-      headers: buildClientHeaders(res.headers, perUser, 'MISS')
+      headers: buildClientHeaders(res.headers, perUser, 'MISS'),
     });
   } catch {
     /* docs/performance.md：缓存层任何异常退化为不缓存照常返回，绝不搞坏请求 */
     return handler();
   }
 }
+

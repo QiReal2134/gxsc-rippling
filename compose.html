@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>发布新帖 · 三初表白墙</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<script src="/js/prefs.js?v=03432a5c"></script>
+<script src="/js/markdown.js?v=26540edb" defer></script>
+<link rel="stylesheet" href="/vendor/tdesign.min.css">
+<link rel="stylesheet" href="/ds.css?v=ef028180">
+<link rel="stylesheet" href="/components/rail.css?v=ca9a7a14">
+<link rel="stylesheet" href="/components/avatar.css?v=2ffc7dd5">
+<style>
+  /* ============ 顶栏 ============ */
+  .page{ margin-left:var(--ds-rail); min-height:100vh; min-height:100dvh; }
+  .topbar{
+    position:sticky; top:0; z-index:15;
+    height:56px;
+    background:var(--ds-color-bg);
+    background:color-mix(in srgb, var(--ds-color-bg) 88%, transparent);
+    -webkit-backdrop-filter:blur(10px);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--ds-color-border);
+    padding:0 var(--ds-space-6);
+  }
+  .topbar-inner{
+    max-width:1120px; height:100%; margin:0 auto;
+    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3);
+  }
+  .topbar-left{
+    display:flex; align-items:center; gap:var(--ds-space-2); min-width:0;
+  }
+  .topbar-crumb{
+    font-size:var(--ds-text-sm); font-weight:600; line-height:21px;
+    color:var(--ds-color-text);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .draft-status{
+    display:inline-flex; align-items:center; gap:var(--ds-space-1);
+    font-size:var(--ds-text-xs); line-height:var(--td-line-height-body-small);
+    font-variant-numeric:tabular-nums;
+    color:var(--ds-color-text-3);
+    padding:var(--ds-space-1) var(--ds-space-2);
+    border-radius:var(--ds-radius-pill);
+    background:var(--ds-color-surface-soft);
+    border:1px solid var(--ds-color-border);
+    white-space:nowrap;
+    transition:color var(--dur-fast) var(--ds-ease),
+               background-color var(--dur-fast) var(--ds-ease),
+               border-color var(--dur-fast) var(--ds-ease);
+  }
+  .draft-status.is-saved{
+    color:var(--ds-color-brand-text);
+    background:var(--ds-color-brand-soft);
+    border-color:color-mix(in srgb, var(--ds-color-brand) 28%, transparent);
+  }
+  .top-actions{
+    display:flex; align-items:center; gap:var(--ds-space-2); flex:none;
+  }
+
+  /* ============ 主编辑区 ============ */
+  .content{ padding:var(--ds-space-6) var(--ds-space-6) var(--td-size-15); }
+  .grid{
+    max-width:920px; margin:0 auto;
+    display:grid;
+    grid-template-columns:minmax(0, 1fr);
+    gap:var(--ds-space-5);
+    align-items:start;
+  }
+  .main-col{
+    min-width:0;
+    display:flex; flex-direction:column; gap:var(--ds-space-4);
+  }
+
+  /* ============ 编辑器卡片 ============ */
+  .compose-card{
+    background:var(--ds-color-surface);
+    border:1px solid var(--ds-color-border);
+    border-radius:var(--ds-radius-lg);
+    padding:var(--ds-space-6);
+    display:flex; flex-direction:column; gap:var(--ds-space-4);
+    animation:dsFadeInUp var(--dur-base) var(--ease-out) both;
+  }
+  .compose-head{
+    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3);
+    flex-wrap:wrap;
+  }
+  .compose-title{
+    margin:0;
+    font-size:var(--ds-text-xl); font-weight:600;
+    line-height:var(--td-line-height-title-large);
+    letter-spacing:-.015em;
+    color:var(--ds-color-text);
+  }
+  .compose-banner{
+    padding:var(--ds-space-3) var(--ds-space-4);
+    border-radius:var(--ds-radius-md);
+    background:var(--ds-color-brand-soft);
+    border:1px solid color-mix(in srgb, var(--ds-color-brand) 28%, transparent);
+    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3); flex-wrap:wrap;
+    font-size:var(--ds-text-sm); line-height:21px; color:var(--ds-color-text-2);
+  }
+  .compose-banner--auth{ justify-content:space-between; }
+  .compose-banner:not([hidden]){ animation:dsFadeInUp var(--dur-fast) var(--ease-out) both; }
+  .compose-banner[hidden]{ display:none; }
+  .compose-meta-row{
+    display:grid;
+    grid-template-columns:208px minmax(0, 1fr);
+    gap:var(--ds-space-4);
+    align-items:start;
+  }
+  .compose-label-row{
+    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-2);
+  }
+  .compose-mode-row{
+    display:flex; align-items:center; gap:var(--ds-space-3); flex-wrap:wrap;
+  }
+  .compose-card .t-input--native{
+    background:var(--td-bg-color-specialcomponent);
+    color:var(--ds-color-text);
+    border:1px solid var(--td-component-border);
+    transition:border-color var(--dur-base) var(--ds-ease),
+               box-shadow var(--dur-base) var(--ds-ease),
+               background-color var(--dur-base) var(--ds-ease);
+  }
+  @media (hover:hover){
+    .compose-card .t-input--native:hover{ border-color:var(--ds-color-brand); }
+  }
+  .compose-card .t-input--native:focus,
+  .compose-card .t-input--native:focus-visible{
+    border-color:var(--ds-color-focus);
+    box-shadow:0 0 0 2px var(--ds-color-focus-ring);
+    outline:none;
+  }
+  .compose-card .t-input--native[aria-invalid="true"],
+  .compose-card .t-textarea__inner[aria-invalid="true"]{
+    border-color:var(--ds-color-danger);
+  }
+  .compose-card .t-input--native[aria-invalid="true"]:focus-visible,
+  .compose-card .t-textarea__inner[aria-invalid="true"]:focus-visible{
+    border-color:var(--ds-color-danger);
+    box-shadow:0 0 0 2px var(--td-error-color-focus);
+  }
+  .compose-card .t-radio-group--filled{
+    display:inline-flex; gap:2px; padding:2px;
+    background:var(--td-bg-color-component);
+    border-radius:var(--ds-radius-sm);
+  }
+  .compose-card .t-radio-group--filled button{
+    height:28px; padding:0 var(--ds-space-3);
+    border:0; border-radius:var(--td-radius-small);
+    background:transparent; color:var(--ds-color-text-3);
+    font-size:var(--ds-text-sm); line-height:21px; font-weight:400;
+    cursor:pointer; white-space:nowrap;
+    transition:background-color var(--dur-base) var(--ds-ease),
+               color var(--dur-base) var(--ds-ease),
+               box-shadow var(--dur-base) var(--ds-ease);
+  }
+  @media (hover:hover){
+    .compose-card .t-radio-group--filled button:hover{ color:var(--ds-color-text); }
+  }
+  .compose-card .t-radio-group--filled button[aria-pressed="true"]{
+    background:var(--td-bg-color-container-select);
+    color:var(--ds-color-text);
+    font-weight:600;
+    box-shadow:var(--td-shadow-1);
+  }
+  .compose-card .t-radio-group--filled button:focus-visible,
+  .compose-card .md-tool-btn:focus-visible{
+    outline:2px solid var(--ds-color-focus);
+    outline-offset:1px;
+  }
+  .compose-card .md-editor-surface .t-textarea__inner{
+    min-height:320px;
+    height:340px;
+    resize:vertical;
+    border-top-left-radius:0;
+    border-top-right-radius:0;
+    font-family:var(--ds-mono);
+    font-size:var(--ds-text-sm);
+    line-height:1.68;
+    transition:border-color var(--dur-base) var(--ds-ease),
+               box-shadow var(--dur-base) var(--ds-ease);
+  }
+  .compose-card .md-editor-surface .t-textarea__inner:focus-visible{
+    border-color:var(--ds-color-focus);
+    box-shadow:0 0 0 2px var(--ds-color-focus-ring);
+    outline:none;
+  }
+  .compose-card .md-preview-pane{
+    min-height:320px;
+    max-height:520px;
+  }
+  .compose-card .md-split-grid .md-preview-pane{
+    max-height:340px;
+  }
+  .compose-footer{
+    display:flex; align-items:center; justify-content:space-between;
+    gap:var(--ds-space-3); flex-wrap:wrap;
+    padding-top:var(--ds-space-4);
+    border-top:1px solid var(--ds-color-border);
+  }
+  .compose-actions{
+    display:flex; align-items:center; gap:var(--ds-space-2); flex-wrap:wrap; margin-left:auto;
+  }
+
+  .err{
+    display:none; font-size:var(--ds-text-xs); line-height:var(--td-line-height-body-small);
+    color:var(--ds-color-danger); margin-top:var(--ds-space-1);
+  }
+  .err.on{ display:block; }
+  #postSubmitErr{ margin:0; }
+
+  @media (max-width:1200px){
+    .grid{ max-width:880px; }
+  }
+  @media (max-width:992px){
+    .grid{ max-width:100%; }
+  }
+  @media (max-width:768px){
+    .topbar{ padding:0 var(--ds-space-4); }
+    .content{ padding:var(--ds-space-4) var(--ds-space-4) var(--ds-space-8); }
+    .compose-card{ padding:var(--ds-space-4); }
+    .compose-meta-row{ grid-template-columns:1fr; }
+    .draft-status{
+      font-size:11px;
+      padding:2px var(--ds-space-2);
+      max-width:140px;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+    .compose-footer{ flex-direction:column; align-items:stretch; }
+    .compose-actions{ margin-left:0; justify-content:flex-end; }
+  }
+  @media (max-width:760px){
+    .page{ margin-left:0; padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ===== 左侧导航栏（TDesign Menu 规范 + tdesign-icons） ===== -->
+  <aside class="rail">
+    <a class="rail-brand" href="/index.html" aria-label="三初校园墙首页">
+      <span class="rail-logo" aria-hidden="true">
+        <img src="/logo.svg" alt="" width="32" height="32">
+      </span>
+      <span class="rail-brand-text">
+        <span class="rail-name" id="brandSiteName">三初校园墙</span>
+      </span>
+    </a>
+
+    <nav class="rail-nav" aria-label="主导航">
+      <a class="rail-btn ds-pressable" href="/index.html" aria-label="广场首页">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-home">
+            <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M9 14h6v7H9v-7ZM3 10l9-7.5L21 10v11H3V10Z"/>
+          </svg>
+        </span>
+        <span class="rail-label">广场</span>
+      </a>
+
+      <a class="rail-btn ds-pressable" href="/index.html?nav=boards" aria-label="全部版块">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-grid-view">
+            <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M10 3H3v7h7V3Zm4 0h7v7h-7V3Zm7 11h-7v7h7v-7ZM10 14H3v7h7v-7Z"/>
+          </svg>
+        </span>
+        <span class="rail-label">版块</span>
+      </a>
+
+      <a class="rail-btn ds-pressable" href="/index.html?nav=saved" aria-label="我的收藏">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-bookmark">
+            <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M5 4h14v17l-7-5-7 5V4Z"/>
+          </svg>
+        </span>
+        <span class="rail-label">收藏</span>
+      </a>
+
+      <a class="rail-btn ds-pressable" href="/index.html?nav=me" aria-label="个人主页">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-user">
+            <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M16.5 7.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2h16Z"/>
+          </svg>
+        </span>
+        <span class="rail-label">我的</span>
+      </a>
+
+      <a class="rail-btn ds-pressable" href="/index.html?nav=chat" aria-label="公共聊天室">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-chat">
+            <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M2.5 4h19v15h-15l-4 3V4Z"/>
+          </svg>
+        </span>
+        <span class="rail-label">聊天室</span>
+      </a>
+    </nav>
+
+    <div class="rail-foot" id="railAdminFoot" hidden>
+      <a class="rail-btn ds-pressable" href="/admin.html" aria-label="前往管理后台">
+        <span class="rail-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-secured">
+            <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M3 4.65V12c0 7.35 9 10.5 9 10.5s9-3.15 9-10.5V4.65L12 1.5 3 4.65Zm5.17 6.52L11 14l5.66-5.66"/>
+          </svg>
+        </span>
+        <span class="rail-label">管理后台</span>
+      </a>
+    </div>
+  </aside>
+
+  <!-- ===== 内容区 ===== -->
+  <div class="page">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-left">
+          <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square" type="button" id="backBtn" aria-label="返回广场" title="返回广场">
+            <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-chevron-left" aria-hidden="true">
+              <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M14.5 17.5 9 12l5.5-5.5"/>
+            </svg>
+          </button>
+          <span class="topbar-crumb" id="topCrumb">发布新帖</span>
+          <span class="draft-status" id="draftStatusText" aria-live="polite">暂无草稿</span>
+        </div>
+
+        <div class="top-actions">
+          <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square theme-btn" type="button" aria-label="切换到深色模式" aria-pressed="false">
+            <svg class="i-moon t-icon t-icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path stroke="currentColor" stroke-width="2" d="M20.54 14.85A8.1 8.1 0 0 1 19 15a8 8 0 0 1-8-8c0-1.46.32-2.82 1-4a9 9 0 1 0 8.54 11.85Z"/>
+            </svg>
+            <svg class="i-sun t-icon t-icon-sunny" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm-5 9v1m0-20v1M3 12H2m20 0h-1M5.64 18.36l-.71.71M19.07 4.93l-.71.71M5.64 5.64l-.71-.71m14.14 14.14-.71-.71"/>
+            </svg>
+          </button>
+
+          <span data-auth-slot>
+            <button class="t-button t-button--variant-base t-button--theme-primary t-size-s" type="button" data-auth-open="login">登录</button>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="grid">
+        <div class="main-col">
+          <!-- 登录提示条 -->
+          <div class="compose-banner compose-banner--auth" id="authPromptBanner" hidden>
+            <span>登录后即可发布帖子，草稿将自动保存在本地</span>
+            <button class="t-button t-button--variant-base t-button--theme-primary t-size-s" type="button" data-auth-open="login">登录</button>
+          </div>
+
+          <!-- 草稿恢复提示条 -->
+          <div class="compose-banner" id="draftRestoreBanner" hidden>
+            <span id="draftRestoreText">已恢复草稿</span>
+            <button class="t-button t-button--variant-text t-button--theme-default t-size-s" type="button" id="discardDraftBannerBtn">清空</button>
+          </div>
+
+          <form class="compose-card" id="composeForm" novalidate>
+            <div class="compose-head">
+              <h1 class="compose-title">发布新帖</h1>
+            </div>
+
+            <div class="compose-meta-row">
+              <div class="ds-field">
+                <label class="ds-label" for="postBlock">版块</label>
+                <select class="t-input t-input--native" id="postBlock">
+                  <option value="discussion">讨论</option>
+                  <option value="confession">表白墙</option>
+                </select>
+              </div>
+
+              <div class="ds-field">
+                <div class="compose-label-row">
+                  <label class="ds-label" for="postTitleInput">标题</label>
+                  <span class="ds-help ds-num" id="postTitleCount">0 / 80</span>
+                </div>
+                <input class="t-input t-input--native" id="postTitleInput" type="text" maxlength="80" placeholder="标题" aria-describedby="postTitleCount postTitleErr">
+                <p class="err" id="postTitleErr" role="alert">请输入标题</p>
+              </div>
+            </div>
+
+            <div class="ds-field">
+              <div class="md-editor-head">
+                <div class="compose-mode-row">
+                  <label class="ds-label" for="postContentInput">正文</label>
+                  <div class="t-radio-group t-radio-group--filled" id="mdModeSeg" role="group" aria-label="编辑模式">
+                    <button type="button" data-md-mode="edit" aria-pressed="true">编辑</button>
+                    <button type="button" data-md-mode="preview" aria-pressed="false">预览</button>
+                    <button type="button" data-md-mode="split" aria-pressed="false">分栏</button>
+                  </div>
+                </div>
+                <span class="ds-help ds-num" id="postContentCount">0 / 20000</span>
+              </div>
+              <div class="md-editor-surface" id="mdEditorSurface">
+                <div class="md-toolbar" id="mdToolbar" role="toolbar" aria-label="Markdown 格式工具栏">
+                  <button type="button" class="md-tool-btn" data-md-act="h2" title="二级标题" aria-label="二级标题">H2</button>
+                  <button type="button" class="md-tool-btn" data-md-act="h3" title="三级标题" aria-label="三级标题">H3</button>
+                  <button type="button" class="md-tool-btn" data-md-act="bold" title="粗体" aria-label="粗体">B</button>
+                  <button type="button" class="md-tool-btn" data-md-act="italic" title="斜体" aria-label="斜体"><em>I</em></button>
+                  <button type="button" class="md-tool-btn" data-md-act="strike" title="删除线" aria-label="删除线"><s>S</s></button>
+                  <button type="button" class="md-tool-btn" data-md-act="code" title="行内代码" aria-label="行内代码"><svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-code" aria-hidden="true"><path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M5.54 15.54 2 12l3.54-3.54m12.92 7.08L22 12l-3.54-3.54M14 4l-4 16"/></svg></button>
+                  <button type="button" class="md-tool-btn" data-md-act="codeblock" title="代码块" aria-label="代码块"><svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-terminal" aria-hidden="true"><path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M3 4h18v16H3V4Zm4.5 5.5 3 2.5-3 2.5M12.5 14.5h4"/></svg></button>
+                  <button type="button" class="md-tool-btn" data-md-act="quote" title="引用" aria-label="引用"><svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-quote" aria-hidden="true"><path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M10 6H3.5v6H8l-2.67 6H6l4-5.67V6Zm10.5 0H14v6h4.5l-2.67 6h.67l4-5.67V6Z"/></svg></button>
+                  <button type="button" class="md-tool-btn" data-md-act="ul" title="无序列表" aria-label="无序列表"><svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-bulletpoint" aria-hidden="true"><path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01"/></svg></button>
+                  <button type="button" class="md-tool-btn" data-md-act="link" title="插入链接" aria-label="插入链接"><svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-link" aria-hidden="true"><path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M11.68 6.99 14 4.67a3.77 3.77 0 0 1 5.33 5.33l-2.32 2.32M6.99 11.68 4.67 14A3.77 3.77 0 0 0 10 19.33l2.32-2.32M14 10l-4 4"/></svg></button>
+                  <button type="button" class="md-tool-btn" data-md-act="image" title="插入图片" aria-label="插入图片"><svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-image" aria-hidden="true"><path stroke="currentColor" stroke-width="2" d="M3 16V3h18v18h-1M3 16v5h17M3 16l6-6 11 11"/><circle cx="15.75" cy="8.25" r="2" stroke="currentColor" stroke-width="2"/></svg></button>
+                  <button type="button" class="md-tool-btn" data-md-act="hr" title="分割线" aria-label="分割线"><svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-minus" aria-hidden="true"><path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M16.5 12h-9"/></svg></button>
+                </div>
+                <div id="mdEditorBody">
+                  <textarea class="t-textarea__inner" id="postContentInput" maxlength="20000" placeholder="正文…（支持 Markdown，Ctrl+Enter 发布）" aria-describedby="postContentCount postContentErr"></textarea>
+                  <div class="md-preview-pane md-body" id="postPreviewPane" hidden></div>
+                </div>
+              </div>
+              <p class="err" id="postContentErr" role="alert">请输入正文</p>
+            </div>
+
+            <p class="err" id="postSubmitErr" role="alert"></p>
+
+            <div class="compose-footer">
+              <label class="t-switch-label" id="anonSwitchRow">
+                <input class="t-switch__former" type="checkbox" id="postAnonCheck">
+                <span class="t-switch t-size-m"><span class="t-switch__handle"></span></span>
+                <span>匿名发布</span>
+              </label>
+              <div class="compose-actions">
+                <button class="t-button t-button--variant-text t-button--theme-default" type="button" id="clearDraftBtn">清空草稿</button>
+                <button class="t-button t-button--variant-outline t-button--theme-default" type="button" id="saveDraftBtn">暂存草稿</button>
+                <button class="t-button t-button--variant-text t-button--theme-default" type="button" id="cancelComposeBtn">返回</button>
+                <button class="t-button t-button--variant-base t-button--theme-primary" type="submit" id="submitPostBtn">发布</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/components/auth-modal.js?v=b387b999"></script>
+  <script>
+    (() => {
+      'use strict';
+
+      const DRAFT_KEY = 'rippling.compose.draft.v1';
+      const NOTICE_KEY = 'rippling.compose.notice.v1';
+
+      const postBlockEl = document.getElementById('postBlock');
+      const postTitleInput = document.getElementById('postTitleInput');
+      const postContentInput = document.getElementById('postContentInput');
+      const postAnonCheck = document.getElementById('postAnonCheck');
+      const anonSwitchRow = document.getElementById('anonSwitchRow');
+      const postTitleCount = document.getElementById('postTitleCount');
+      const postContentCount = document.getElementById('postContentCount');
+      const postPreviewPane = document.getElementById('postPreviewPane');
+      const mdEditorBody = document.getElementById('mdEditorBody');
+      const draftStatusText = document.getElementById('draftStatusText');
+      const mobileDraftStatus = document.getElementById('mobileDraftStatus');
+      const draftRestoreBanner = document.getElementById('draftRestoreBanner');
+      const draftRestoreText = document.getElementById('draftRestoreText');
+      const authPromptBanner = document.getElementById('authPromptBanner');
+      const submitErrEl = document.getElementById('postSubmitErr');
+
+      let mdMode = 'edit';
+      let saveTimer = null;
+      let previewRaf = 0;
+      let restoredDraft = false;
+      let isSubmitted = false;
+      let userChangedBlock = false;
+      let blocksLoaded = false;
+
+      function esc(str) {
+        const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+        return String(str || '').replace(/[&<>"']/g, (c) => map[c]);
+      }
+
+      function formatClock(ts) {
+        const d = new Date(ts || Date.now());
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      }
+
+      function formatDateTime(ts) {
+        const d = new Date(ts || Date.now());
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      function readDraft() {
+        try {
+          const raw = localStorage.getItem(DRAFT_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+          const curUid = (window.Api && window.Api.user && window.Api.user.id) || null;
+          if (parsed.uid && curUid && parsed.uid !== curUid) {
+            localStorage.removeItem(DRAFT_KEY);
+            return null;
+          }
+          return parsed;
+        } catch {
+          return null;
+        }
+      }
+
+      function hasContent() {
+        return Boolean(postTitleInput.value.trim() || postContentInput.value.trim());
+      }
+
+      function setDraftStatus(text, saved) {
+        if (draftStatusText) {
+          draftStatusText.textContent = text;
+          draftStatusText.classList.toggle('is-saved', Boolean(saved));
+        }
+        if (mobileDraftStatus) {
+          mobileDraftStatus.textContent = text;
+        }
+      }
+
+      function evictDisposableSnapshots() {
+        try {
+          localStorage.removeItem('rippling.feed.v1');
+          for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('rippling.chat.v1.')) localStorage.removeItem(k);
+          }
+        } catch {}
+      }
+
+      function saveDraftNow(showToastMsg) {
+        if (isSubmitted) return false;
+        if (saveTimer) {
+          clearTimeout(saveTimer);
+          saveTimer = null;
+        }
+        if (!hasContent()) {
+          try { localStorage.removeItem(DRAFT_KEY); } catch {}
+          setDraftStatus('暂无草稿', false);
+          if (showToastMsg && window.Toast) {
+            window.Toast.show('标题和正文为空，无需暂存', 'info');
+          }
+          return false;
+        }
+        const payload = {
+          uid: (window.Api && window.Api.user && window.Api.user.id) || null,
+          block: postBlockEl.value || 'discussion',
+          title: postTitleInput.value,
+          content: postContentInput.value,
+          isAnonymous: Boolean(postAnonCheck.checked),
+          mdMode,
+          updatedAt: Date.now()
+        };
+        const rawJson = JSON.stringify(payload);
+        const finalizeSaved = () => {
+          const clock = formatClock(payload.updatedAt);
+          setDraftStatus(`已暂存 · ${clock}`, true);
+          if (showToastMsg && window.Toast) {
+            window.Toast.show('草稿已暂存到本地', 'success');
+          }
+          return true;
+        };
+        try {
+          localStorage.setItem(DRAFT_KEY, rawJson);
+          return finalizeSaved();
+        } catch {
+          evictDisposableSnapshots();
+          try {
+            localStorage.setItem(DRAFT_KEY, rawJson);
+            return finalizeSaved();
+          } catch {
+            setDraftStatus('本地存储空间不足，暂存失败', false);
+            if (showToastMsg && window.Toast) {
+              window.Toast.show('本地存储空间不足，草稿暂存失败', 'error');
+            }
+            return false;
+          }
+        }
+      }
+
+      function scheduleDraftSave() {
+        if (isSubmitted) return;
+        if (!hasContent()) {
+          if (saveTimer) {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+          }
+          try { localStorage.removeItem(DRAFT_KEY); } catch {}
+          setDraftStatus('暂无草稿', false);
+          return;
+        }
+        setDraftStatus('正在暂存…', false);
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          saveTimer = null;
+          saveDraftNow(false);
+        }, 350);
+      }
+
+      function clearDraft(confirmIfDirty) {
+        if (confirmIfDirty && hasContent() && !window.confirm('确定清空当前已编写的内容与本地草稿吗？')) {
+          return false;
+        }
+        if (saveTimer) {
+          clearTimeout(saveTimer);
+          saveTimer = null;
+        }
+        try { localStorage.removeItem(DRAFT_KEY); } catch {}
+        postTitleInput.value = '';
+        postContentInput.value = '';
+        postBlockEl.value = 'discussion';
+        syncComposeBlock(false);
+        setMdMode('edit', false);
+        updateComposeCounts();
+        draftRestoreBanner.hidden = true;
+        document.getElementById('postTitleErr').classList.remove('on');
+        document.getElementById('postContentErr').classList.remove('on');
+        submitErrEl.classList.remove('on');
+        postTitleInput.setAttribute('aria-invalid', 'false');
+        postContentInput.setAttribute('aria-invalid', 'false');
+        setDraftStatus('暂无草稿', false);
+        return true;
+      }
+
+      function syncComposeBlock(autoAnonOnConfession) {
+        const val = postBlockEl.value;
+        const allowAnon = !(window.Api && window.Api.config && window.Api.config.allowAnonymous === false);
+        anonSwitchRow.hidden = !allowAnon;
+        if (!allowAnon) {
+          postAnonCheck.checked = false;
+        } else if (autoAnonOnConfession && val === 'confession') {
+          postAnonCheck.checked = true;
+        }
+      }
+
+      function renderComposePreview() {
+        if (!postPreviewPane || previewRaf) return;
+        previewRaf = requestAnimationFrame(() => {
+          previewRaf = 0;
+          const raw = postContentInput.value || '';
+          postPreviewPane.innerHTML = raw.trim()
+            ? (window.Markdown ? window.Markdown.render(raw) : esc(raw))
+            : '<p style="color:var(--ds-ink-4)">暂无正文内容，输入 Markdown 后可在此实时预览…</p>';
+        });
+      }
+
+      function setMdMode(nextMode, shouldSave) {
+        mdMode = nextMode === 'preview' || nextMode === 'split' ? nextMode : 'edit';
+        document.querySelectorAll('#mdModeSeg button').forEach((b) => {
+          b.setAttribute('aria-pressed', b.getAttribute('data-md-mode') === mdMode ? 'true' : 'false');
+        });
+        if (mdMode === 'edit') {
+          mdEditorBody.classList.remove('md-split-grid');
+          postContentInput.hidden = false;
+          postPreviewPane.hidden = true;
+        } else if (mdMode === 'preview') {
+          mdEditorBody.classList.remove('md-split-grid');
+          postContentInput.hidden = true;
+          postPreviewPane.hidden = false;
+          renderComposePreview();
+        } else {
+          mdEditorBody.classList.add('md-split-grid');
+          postContentInput.hidden = false;
+          postPreviewPane.hidden = false;
+          renderComposePreview();
+        }
+        if (shouldSave !== false) scheduleDraftSave();
+      }
+
+      function updateComposeCounts() {
+        const tLen = postTitleInput.value.length;
+        const cLen = postContentInput.value.length;
+        if (postTitleCount) {
+          postTitleCount.textContent = `${tLen} / 80`;
+          postTitleCount.classList.toggle('ds-count-warn', tLen >= 72 && tLen < 80);
+          postTitleCount.classList.toggle('ds-count-over', tLen >= 80);
+        }
+        if (postContentCount) {
+          postContentCount.textContent = `${cLen} / 20000`;
+          postContentCount.classList.toggle('ds-count-warn', cLen >= 18000 && cLen < 20000);
+          postContentCount.classList.toggle('ds-count-over', cLen >= 20000);
+        }
+      }
+
+      function applyMdFormat(act) {
+        if (mdMode === 'preview') setMdMode('edit', false);
+        const el = postContentInput;
+        const start = el.selectionStart || 0;
+        const end = el.selectionEnd || 0;
+        const val = el.value;
+        const sel = val.slice(start, end);
+        let insert = '';
+        let cursorOffset = 0;
+
+        if (act === 'h2') { insert = '\n## ' + (sel || '二级标题') + '\n'; }
+        else if (act === 'h3') { insert = '\n### ' + (sel || '三级标题') + '\n'; }
+        else if (act === 'bold') { insert = '**' + (sel || '加粗文字') + '**'; cursorOffset = sel ? 0 : -2; }
+        else if (act === 'italic') { insert = '*' + (sel || '斜体文字') + '*'; cursorOffset = sel ? 0 : -1; }
+        else if (act === 'strike') { insert = '~~' + (sel || '删除线') + '~~'; cursorOffset = sel ? 0 : -2; }
+        else if (act === 'code') { insert = '`' + (sel || 'code') + '`'; cursorOffset = sel ? 0 : -1; }
+        else if (act === 'codeblock') { insert = '\n```js\n' + (sel || '// 代码内容') + '\n```\n'; }
+        else if (act === 'quote') { insert = '\n> ' + (sel || '引用内容') + '\n'; }
+        else if (act === 'ul') { insert = '\n- ' + (sel || '列表项') + '\n'; }
+        else if (act === 'link') { insert = '[' + (sel || '链接描述') + '](https://)'; }
+        else if (act === 'image') { insert = '![' + (sel || '图片说明') + '](https://)'; }
+        else if (act === 'hr') { insert = '\n---\n'; }
+
+        el.value = val.slice(0, start) + insert + val.slice(end);
+        const nextPos = start + insert.length + cursorOffset;
+        el.focus();
+        el.setSelectionRange(nextPos, nextPos);
+        updateComposeCounts();
+        if (mdMode === 'split') renderComposePreview();
+        scheduleDraftSave();
+      }
+
+      /* 恢复本地草稿 */
+      const savedDraft = readDraft();
+      const params = new URLSearchParams(location.search);
+      const queryBlock = params.get('block');
+      if (savedDraft && (String(savedDraft.title || '').trim() || String(savedDraft.content || '').trim())) {
+        restoredDraft = true;
+        if (savedDraft.block && postBlockEl.querySelector(`option[value="${CSS.escape(savedDraft.block)}"]`)) {
+          postBlockEl.value = savedDraft.block;
+        }
+        postTitleInput.value = String(savedDraft.title || '');
+        postContentInput.value = String(savedDraft.content || '');
+        postAnonCheck.checked = Boolean(savedDraft.isAnonymous);
+        syncComposeBlock(false);
+        setMdMode(savedDraft.mdMode || 'edit', false);
+        updateComposeCounts();
+        const savedAtLabel = savedDraft.updatedAt ? formatDateTime(savedDraft.updatedAt) : '刚才';
+        draftRestoreText.textContent = `已为你恢复上次草稿（保存于 ${savedAtLabel}）。`;
+        draftRestoreBanner.hidden = false;
+        setDraftStatus(`已恢复草稿 · ${savedDraft.updatedAt ? formatClock(savedDraft.updatedAt) : ''}`, true);
+      } else {
+        if (queryBlock && postBlockEl.querySelector(`option[value="${CSS.escape(queryBlock)}"]`)) {
+          postBlockEl.value = queryBlock;
+        }
+        syncComposeBlock(true);
+        updateComposeCounts();
+      }
+
+      /* 事件绑定 */
+      document.getElementById('mdModeSeg').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-md-mode]');
+        if (btn) setMdMode(btn.getAttribute('data-md-mode'), true);
+      });
+
+      document.getElementById('mdToolbar').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-md-act]');
+        if (btn) applyMdFormat(btn.getAttribute('data-md-act'));
+      });
+
+      postBlockEl.addEventListener('change', () => {
+        userChangedBlock = true;
+        syncComposeBlock(true);
+        scheduleDraftSave();
+      });
+
+      postAnonCheck.addEventListener('change', () => {
+        scheduleDraftSave();
+      });
+
+      postTitleInput.addEventListener('input', () => {
+        document.getElementById('postTitleErr').classList.remove('on');
+        submitErrEl.classList.remove('on');
+        postTitleInput.setAttribute('aria-invalid', 'false');
+        updateComposeCounts();
+        scheduleDraftSave();
+      });
+
+      postContentInput.addEventListener('input', () => {
+        document.getElementById('postContentErr').classList.remove('on');
+        submitErrEl.classList.remove('on');
+        postContentInput.setAttribute('aria-invalid', 'false');
+        updateComposeCounts();
+        if (mdMode === 'split') renderComposePreview();
+        scheduleDraftSave();
+      });
+
+      function submitWithShortcut(e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          document.getElementById('composeForm').requestSubmit();
+        }
+      }
+      postTitleInput.addEventListener('keydown', submitWithShortcut);
+      postContentInput.addEventListener('keydown', (e) => {
+        submitWithShortcut(e);
+        if (e.isComposing) return;
+        if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          const start = postContentInput.selectionStart || 0;
+          const end = postContentInput.selectionEnd || 0;
+          const val = postContentInput.value;
+          postContentInput.value = val.slice(0, start) + '  ' + val.slice(end);
+          postContentInput.setSelectionRange(start + 2, start + 2);
+          updateComposeCounts();
+          if (mdMode === 'split') renderComposePreview();
+          scheduleDraftSave();
+        } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+          const k = e.key.toLowerCase();
+          if (k === 'b') { e.preventDefault(); applyMdFormat('bold'); }
+          else if (k === 'i') { e.preventDefault(); applyMdFormat('italic'); }
+        }
+      });
+
+      function clearDraftWithUndo() {
+        const hadText = hasContent();
+        const snapshot = hadText ? {
+          block: postBlockEl.value,
+          title: postTitleInput.value,
+          content: postContentInput.value,
+          isAnonymous: postAnonCheck.checked,
+          mdMode
+        } : null;
+        if (clearDraft(true) && window.Toast) {
+          if (snapshot) {
+            window.Toast.show('草稿已清空', {
+              type: 'info',
+              duration: 5000,
+              actionLabel: '撤销',
+              onAction: () => {
+                if (snapshot.block && postBlockEl.querySelector(`option[value="${CSS.escape(snapshot.block)}"]`)) {
+                  postBlockEl.value = snapshot.block;
+                }
+                postTitleInput.value = snapshot.title;
+                postContentInput.value = snapshot.content;
+                postAnonCheck.checked = snapshot.isAnonymous;
+                syncComposeBlock(false);
+                setMdMode(snapshot.mdMode || 'edit', false);
+                updateComposeCounts();
+                saveDraftNow(false);
+              }
+            });
+          } else {
+            window.Toast.show('草稿已清空', 'info');
+          }
+        }
+      }
+
+      document.getElementById('saveDraftBtn').addEventListener('click', () => {
+        saveDraftNow(true);
+      });
+
+      document.getElementById('clearDraftBtn').addEventListener('click', clearDraftWithUndo);
+
+      document.getElementById('discardDraftBannerBtn').addEventListener('click', clearDraftWithUndo);
+
+      function goBackHome() {
+        if (hasContent()) saveDraftNow(false);
+        if (history.length > 1 && document.referrer && new URL(document.referrer, location.origin).origin === location.origin) {
+          history.back();
+        } else {
+          location.href = '/index.html';
+        }
+      }
+
+      document.getElementById('backBtn').addEventListener('click', goBackHome);
+      document.getElementById('cancelComposeBtn').addEventListener('click', goBackHome);
+
+      /* 切后台或关闭页面前立即落盘，防止防抖未触发导致丢失 */
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && hasContent()) saveDraftNow(false);
+      });
+      window.addEventListener('pagehide', () => {
+        if (hasContent()) saveDraftNow(false);
+      });
+      window.addEventListener('beforeunload', () => {
+        if (hasContent()) saveDraftNow(false);
+      });
+
+      /* 提交发帖 */
+      document.getElementById('composeForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isSubmitted) return;
+        submitErrEl.classList.remove('on');
+        submitErrEl.textContent = '';
+
+        if (!window.Api || !window.Api.isOnline) {
+          saveDraftNow(false);
+          const offlineMsg = '当前处于离线状态或服务不可用，请检查网络后重试（草稿已保存）';
+          submitErrEl.textContent = offlineMsg;
+          submitErrEl.classList.add('on');
+          if (window.Toast) window.Toast.show(offlineMsg, 'error');
+          return;
+        }
+        if (!window.Api.user) {
+          saveDraftNow(false);
+          if (window.Toast) window.Toast.show('请先登录后再发布，草稿已为你自动保存', 'info');
+          if (window.AuthModal) window.AuthModal.open('login', document.getElementById('submitPostBtn'));
+          return;
+        }
+
+        const tVal = postTitleInput.value.trim();
+        const cVal = postContentInput.value.trim();
+        const titleErrEl = document.getElementById('postTitleErr');
+        const contentErrEl = document.getElementById('postContentErr');
+        const tEmpty = !tVal;
+        const tOver = tVal.length > 80;
+        const cEmpty = !cVal;
+        const cOver = cVal.length > 20000;
+        const tBad = tEmpty || tOver;
+        const cBad = cEmpty || cOver;
+        if (tOver) titleErrEl.textContent = '标题不能超过 80 字';
+        else if (tEmpty) titleErrEl.textContent = '请输入标题';
+        if (cOver) contentErrEl.textContent = '正文不能超过 20000 字';
+        else if (cEmpty) contentErrEl.textContent = '请输入正文';
+        titleErrEl.classList.toggle('on', tBad);
+        contentErrEl.classList.toggle('on', cBad);
+        postTitleInput.setAttribute('aria-invalid', tBad ? 'true' : 'false');
+        postContentInput.setAttribute('aria-invalid', cBad ? 'true' : 'false');
+        if (tBad) { postTitleInput.focus(); return; }
+        if (cBad) { postContentInput.focus(); return; }
+
+        const btn = document.getElementById('submitPostBtn');
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.textContent = '发布中…';
+        try {
+          const res = await window.Api.post('/api/post', {
+            block: postBlockEl.value,
+            title: tVal,
+            content: cVal,
+            isAnonymous: postAnonCheck.checked
+          });
+          isSubmitted = true;
+          if (saveTimer) {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+          }
+          try { localStorage.removeItem(DRAFT_KEY); } catch {}
+          if (res.data && res.data.needsReview) {
+            const reasonSuffix = res.data.reviewReason ? `（${res.data.reviewReason}）` : '';
+            try { sessionStorage.setItem(NOTICE_KEY, `已提交，等待审核${reasonSuffix}`); } catch {}
+          } else if (res.data && res.data.sanitized) {
+            try { sessionStorage.setItem(NOTICE_KEY, '文章已发布（部分敏感词已自动脱敏处理）'); } catch {}
+          } else {
+            try { sessionStorage.setItem(NOTICE_KEY, '发布成功'); } catch {}
+          }
+          location.href = '/index.html';
+        } catch (err) {
+          saveDraftNow(false);
+          if (err && err.status === 401 && window.AuthModal) {
+            window.AuthModal.open('login', btn);
+          }
+          let msg;
+          if (err && err.name === 'AbortError') {
+            msg = '请求超时，请检查网络后重试';
+          } else if (err instanceof TypeError) {
+            msg = '网络连接失败，请检查网络后重试';
+          } else {
+            msg = (err && err.message) || '发帖失败，请检查输入内容';
+          }
+          submitErrEl.textContent = msg;
+          submitErrEl.classList.add('on');
+          if (window.Toast) window.Toast.show(msg, 'error');
+        } finally {
+          if (!isSubmitted) {
+            btn.disabled = false;
+            btn.textContent = '发布';
+          }
+        }
+      });
+
+      async function loadComposeBlocks() {
+        if (blocksLoaded || !window.Api) return;
+        let items = Array.isArray(window.Api.config && window.Api.config.blocks)
+          ? window.Api.config.blocks
+          : null;
+        if ((!items || !items.length) && window.Api.isOnline) {
+          blocksLoaded = true;
+          try {
+            const res = await window.Api.get('/api/block/list');
+            items = res && res.data && Array.isArray(res.data.items) ? res.data.items : null;
+          } catch {
+            items = null;
+          }
+        } else if (items && items.length) {
+          blocksLoaded = true;
+        }
+        if (!items || !items.length) return;
+        const validItems = items.filter((b) => b && b.slug);
+        if (!validItems.length) return;
+        const prevVal = postBlockEl.value;
+        postBlockEl.innerHTML = validItems
+          .map((b) => `<option value="${esc(b.slug)}">${esc(b.name || b.slug)}</option>`)
+          .join('');
+        const preferred = (!userChangedBlock && restoredDraft && savedDraft && savedDraft.block)
+          ? savedDraft.block
+          : ((!userChangedBlock && queryBlock) ? queryBlock : prevVal);
+        if (preferred && postBlockEl.querySelector(`option[value="${CSS.escape(preferred)}"]`)) {
+          postBlockEl.value = preferred;
+        }
+        syncComposeBlock(!restoredDraft && !userChangedBlock);
+      }
+
+      /* 同步站点名称、管理员入口与登录态 */
+      if (window.Api) {
+        let prevUser = window.Api.user || null;
+        loadComposeBlocks();
+        window.Api.subscribe((st) => {
+          const siteName = st.config?.siteName || '三初校园墙';
+          const brandEl = document.getElementById('brandSiteName');
+          if (brandEl) brandEl.textContent = siteName;
+          document.title = `发布新帖 · ${siteName}`;
+
+          const railAdminFoot = document.getElementById('railAdminFoot');
+          if (railAdminFoot) railAdminFoot.hidden = !(window.Api.hasPermBit && window.Api.hasPermBit(24));
+
+          if (!prevUser && st.user) {
+            submitErrEl.classList.remove('on');
+            submitErrEl.textContent = '';
+          }
+          prevUser = st.user || null;
+
+          if (authPromptBanner) {
+            authPromptBanner.hidden = Boolean(!st.ready || st.user);
+          }
+          if (st.ready && !blocksLoaded) {
+            loadComposeBlocks();
+          }
+          if (!restoredDraft) {
+            syncComposeBlock(false);
+          } else {
+            const allowAnon = !(st.config && st.config.allowAnonymous === false);
+            anonSwitchRow.hidden = !allowAnon;
+            if (!allowAnon) postAnonCheck.checked = false;
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -30,6 +30,35 @@ export function randomId(prefix = '') {
   return prefix ? `${prefix}_${uuid.slice(0, 20)}` : uuid;
 }
 
+export function randomNumericId(length = 12) {
+  const len = Math.max(6, Math.min(24, Math.floor(Number(length) || 12)));
+  const digits = new Array(len);
+  const buf = new Uint8Array(len * 2);
+  let filled = 0;
+  while (filled < len) {
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < buf.length && filled < len; i += 1) {
+      const b = buf[i];
+      if (filled === 0) {
+        if (b < 243) {
+          digits[filled] = String((b % 9) + 1);
+          filled += 1;
+        }
+      } else if (b < 250) {
+        digits[filled] = String(b % 10);
+        filled += 1;
+      }
+    }
+  }
+  return digits.join('');
+}
+
+export function isValidNumericId(value, { min = 6, max = 24 } = {}) {
+  if (typeof value !== 'string') return false;
+  if (value.length < min || value.length > max) return false;
+  return /^[1-9][0-9]*$/.test(value);
+}
+
 export function randomToken() {
   const buf = new Uint8Array(32);
   crypto.getRandomValues(buf);
@@ -42,9 +71,11 @@ export async function sha256Hex(input) {
 }
 
 export async function hashPassword(password) {
+  const raw = String(password ?? '');
+  if (raw.length > 1024) throw new Error('Password exceeds maximum length');
   const salt = new Uint8Array(16);
   crypto.getRandomValues(salt);
-  const keyMat = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const keyMat = await crypto.subtle.importKey('raw', enc.encode(raw), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
     { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
     keyMat,
@@ -54,10 +85,12 @@ export async function hashPassword(password) {
 }
 
 export async function verifyPassword(password, stored) {
-  if (!stored || typeof stored !== 'string') return false;
+  if (typeof password !== 'string' || password.length > 1024) return false;
+  if (!stored || typeof stored !== 'string' || stored.length > 512) return false;
   const parts = stored.split('$');
   if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
-  const iterations = parseInt(parts[1], 10);
+  if (!/^\d+$/.test(parts[1])) return false;
+  const iterations = Number(parts[1]);
   if (!Number.isInteger(iterations) || iterations < 100_000 || iterations > 100_000) return false;
   if (!parts[2] || parts[2].length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(parts[2])) return false;
   if (!parts[3] || parts[3].length !== 64 || !/^[0-9a-fA-F]+$/.test(parts[3])) return false;

@@ -3,13 +3,14 @@
   "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "校园论坛 Rippling 全栈实现（Node 24 SQLite 本地服务 + Cloudflare Worker / D1 兼容架构）",
+  "description": "三初校园墙（Rippling）全栈实现（Node 24 + MySQL 8.4 LTS 服务）",
   "scripts": {
-    "dev": "node --env-file-if-exists=.env server.mjs",
+    "dev": "node --watch --env-file-if-exists=.env server.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "check": "node scripts/check.mjs",
     "lint": "node scripts/check.mjs",
+    "cache:bump": "node scripts/bump-cache.mjs",
     "test:unit": "node --test test/unit/*.test.mjs",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"server.mjs\" --test-coverage-include=\"src/**/*.js\" --test-coverage-include=\"js/**/*.js\" test/unit/*.test.mjs",
     "test": "node scripts/verify-fullstack.mjs",
@@ -17,5 +18,8 @@
   },
   "engines": {
     "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "mysql2": "^3.24.6"
   }
 }

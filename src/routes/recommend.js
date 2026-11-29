@@ -2,9 +2,10 @@
    Recommend Routes · 推荐流与置顶管理（docs/recommend.md & docs/pinning.md）
    ========================================================================== */
 
-import { PERM, hasPerm } from '../shared/permissions.js';
-import { randomId } from '../shared/crypto.js';
-import { fail, ok, readBody, writeAudit } from '../shared/http.js';
+import { BLOCK_PERM, PERM, hasBlockPerm, hasPerm } from '../shared/permissions.js';
+import { isValidNumericId, randomId } from '../shared/crypto.js';
+import { checkWriteRateLimit, fail, ok, readBody, writeAudit } from '../shared/http.js';
+import { canUserSeePost } from '../db/pinned.js';
 import { listRecommendations } from '../db/recommend.js';
 import { purgeApiCache } from '../middleware/cache.js';
 
@@ -23,6 +24,9 @@ export async function handleRecommendRoutes(ctx) {
     if (!user) return fail('UNAUTHORIZED', '请先登录', 401);
     if (!hasPerm(user.permissions, PERM.PIN_POST)) {
       return fail('FORBIDDEN', '无置顶权限', 403);
+    }
+    if (!checkWriteRateLimit(user.id, 'recommend_pin', 30)) {
+      return fail('RATE_LIMITED', '操作过于频繁，请稍后再试', 429);
     }
     const body = await readBody(request);
     const targetType = String(body.targetType || '').trim();
@@ -68,11 +72,11 @@ export async function handleRecommendRoutes(ctx) {
     await db
       .prepare(
         `INSERT INTO pinned_item (id, target_type, target_id, pinned_by, expires_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(target_type, target_id) DO UPDATE SET
-           pinned_by = excluded.pinned_by,
-           expires_at = excluded.expires_at,
-           created_at = excluded.created_at`
+         VALUES (?, ?, ?, ?, ?, ?) AS new_row
+         ON DUPLICATE KEY UPDATE
+           pinned_by = new_row.pinned_by,
+           expires_at = new_row.expires_at,
+           created_at = new_row.created_at`
       )
       .bind(randomId('pin'), targetType, targetId, user.id, expIso, nowIso)
       .run();
@@ -84,23 +88,63 @@ export async function handleRecommendRoutes(ctx) {
 
   if (path === '/api/recommend/pin' && method === 'DELETE') {
     if (!user) return fail('UNAUTHORIZED', '请先登录', 401);
-    if (!hasPerm(user.permissions, PERM.PIN_POST)) {
-      return fail('FORBIDDEN', '无置顶权限', 403);
+    if (!checkWriteRateLimit(user.id, 'recommend_unpin', 30)) {
+      return fail('RATE_LIMITED', '操作过于频繁，请稍后再试', 429);
     }
-    const targetType = String(url.searchParams.get('targetType') || '').trim();
-    const targetId = String(url.searchParams.get('targetId') || '').trim();
+    let targetType = String(url.searchParams.get('targetType') || '').trim();
+    let targetId = String(url.searchParams.get('targetId') || '').trim();
+    if (!targetType || !targetId) {
+      const body = await readBody(request);
+      targetType = targetType || String(body.targetType || '').trim();
+      targetId = targetId || String(body.targetId || '').trim();
+    }
     if (!targetType || !targetId) return fail('INVALID_INPUT', '缺少 targetType 或 targetId', 400);
     if (targetType !== 'post' && targetType !== 'timeline' && targetType !== 'vote') {
       return fail('INVALID_TYPE', 'targetType 仅支持 post、timeline 或 vote', 400);
     }
 
-    const delRes = await db.prepare('DELETE FROM pinned_item WHERE target_type = ? AND target_id = ?').bind(targetType, targetId).run();
-    let changed = Number(delRes.meta?.changes || 0) > 0;
     if (targetType === 'post') {
+      if (!isValidNumericId(targetId)) {
+        return fail('INVALID_ID', '无效的帖子 ID', 400);
+      }
+      const postRow = await db
+        .prepare(
+          `SELECT p.id, p.author_id, p.block_id, p.parent_id, p.visibility, p.status, p.is_deleted, p.is_archived,
+                  b.is_private AS block_is_private
+           FROM post p
+           LEFT JOIN block b ON b.id = p.block_id
+           WHERE p.id = ? AND p.parent_id IS NULL AND p.is_deleted = 0 AND p.is_archived = 0 AND p.status = 'published'`
+        )
+        .bind(targetId)
+        .first();
+      if (!postRow || postRow.visibility === 'private' || !(await canUserSeePost(db, postRow, user))) {
+        return fail('NOT_FOUND', '未找到目标帖子', 404);
+      }
+      let canUnpin = hasPerm(user.permissions, PERM.PIN_POST);
+      if (!canUnpin && postRow.block_id) {
+        const bm = await db
+          .prepare('SELECT permissions FROM block_member WHERE block_id = ? AND user_id = ?')
+          .bind(postRow.block_id, user.id)
+          .first();
+        canUnpin = Boolean(bm && hasBlockPerm(bm.permissions, BLOCK_PERM.PIN_POST));
+      }
+      if (!canUnpin) {
+        return fail('NOT_FOUND', '未找到目标帖子', 404);
+      }
+      const delRes = await db.prepare('DELETE FROM pinned_item WHERE target_type = ? AND target_id = ?').bind(targetType, targetId).run();
       const postUpd = await db.prepare('UPDATE post SET is_pinned = 0 WHERE id = ? AND is_pinned = 1').bind(targetId).run();
-      if (Number(postUpd.meta?.changes || 0) > 0) changed = true;
+      if (Number(delRes.meta?.changes || 0) > 0 || Number(postUpd.meta?.changes || 0) > 0) {
+        await writeAudit(db, user, 'unpin_item', targetType, targetId, `取消置顶 ${targetType}:${targetId}`);
+        purgeApiCache({ ctx: ctx.ctx });
+      }
+      return ok({ pinned: false });
     }
-    if (changed) {
+
+    if (!hasPerm(user.permissions, PERM.PIN_POST)) {
+      return fail('FORBIDDEN', '无置顶权限', 403);
+    }
+    const delRes = await db.prepare('DELETE FROM pinned_item WHERE target_type = ? AND target_id = ?').bind(targetType, targetId).run();
+    if (Number(delRes.meta?.changes || 0) > 0) {
       await writeAudit(db, user, 'unpin_item', targetType, targetId, `取消置顶 ${targetType}:${targetId}`);
       purgeApiCache({ ctx: ctx.ctx });
     }

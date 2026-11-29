@@ -3,6 +3,7 @@
    ========================================================================== */
 
 import { PERM, hasPerm } from '../shared/permissions.js';
+import { canUserViewPrivateBlock, loadViewableBlockIds } from '../db/pinned.js';
 import { fail, ok } from '../shared/http.js';
 
 export async function handleBlockRoutes(ctx) {
@@ -12,7 +13,16 @@ export async function handleBlockRoutes(ctx) {
     const rows = await db
       .prepare(
         `SELECT b.*,
-                (SELECT COUNT(*) FROM post p WHERE p.block_id = b.id AND p.parent_id IS NULL AND p.is_deleted = 0 AND p.is_archived = 0 AND p.status = 'published') AS post_count
+                (SELECT COUNT(*)
+                 FROM post p
+                 LEFT JOIN user u ON u.id = p.author_id
+                 WHERE p.block_id = b.id
+                   AND p.parent_id IS NULL
+                   AND p.is_deleted = 0
+                   AND p.is_archived = 0
+                   AND p.status = 'published'
+                   AND p.visibility = 'public'
+                   AND COALESCE(u.is_banned, 0) = 0) AS post_count
          FROM block b
          ORDER BY b.sort_order ASC, b.created_at ASC`
       )
@@ -21,11 +31,7 @@ export async function handleBlockRoutes(ctx) {
     let items = rows.results || [];
     const canManageAll = user && hasPerm(user.permissions, PERM.MANAGE_BLOCK);
     if (!canManageAll) {
-      const memberSet = new Set();
-      if (user) {
-        const memRows = await db.prepare('SELECT block_id FROM block_member WHERE user_id = ?').bind(user.id).all();
-        for (const m of memRows.results || []) memberSet.add(m.block_id);
-      }
+      const memberSet = user ? await loadViewableBlockIds(db, user.id) : new Set();
       items = items.filter((b) => b.is_private !== 1 || memberSet.has(b.id));
     }
     return ok({ items });
@@ -42,11 +48,8 @@ export async function handleBlockRoutes(ctx) {
     if (row.is_private === 1) {
       if (!user) return fail('NOT_FOUND', '板块不存在', 404);
       if (!hasPerm(user.permissions, PERM.MANAGE_BLOCK)) {
-        const mem = await db
-          .prepare('SELECT 1 AS ok FROM block_member WHERE block_id = ? AND user_id = ?')
-          .bind(row.id, user.id)
-          .first();
-        if (!mem) return fail('NOT_FOUND', '板块不存在', 404);
+        const canView = await canUserViewPrivateBlock(db, row.id, user.id);
+        if (!canView) return fail('NOT_FOUND', '板块不存在', 404);
       }
     }
     return ok(row);
@@ -54,3 +57,4 @@ export async function handleBlockRoutes(ctx) {
 
   return null;
 }
+

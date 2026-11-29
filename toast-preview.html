@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>消息弹窗重设计方案预览 · GXSC</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<script src="js/prefs.js?v=03432a5c"></script>
+<link rel="stylesheet" href="vendor/tdesign.min.css">
+<link rel="stylesheet" href="ds.css?v=ef028180">
+<style>
+  .topbar{
+    position:sticky; top:0; z-index:20;
+    height:56px;
+    background:color-mix(in srgb, var(--ds-color-bg) 88%, transparent);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--ds-color-border);
+    padding:0 var(--ds-space-6);
+  }
+  .topbar-inner{
+    max-width:1120px; height:100%; margin:0 auto;
+    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3);
+  }
+  .brand-link{
+    display:inline-flex; align-items:center; gap:var(--ds-space-2);
+    font-size:var(--ds-text-base); font-weight:600; color:var(--ds-color-text);
+    text-decoration:none;
+  }
+  .brand-mark{
+    width:28px; height:28px; border-radius:var(--ds-radius-sm);
+    background:var(--ds-brand-mark-bg); color:var(--ds-brand-mark-fg); overflow:hidden;
+    display:inline-flex; align-items:center; justify-content:center;
+    font-weight:600; font-size:var(--ds-text-sm);
+  }
+  .brand-mark img{ width:100%; height:100%; display:block; object-fit:cover; }
+  .top-actions{ display:flex; align-items:center; gap:var(--ds-space-2); }
+
+  .wrap{ max-width:1120px; margin:0 auto; padding:var(--ds-space-8) var(--ds-space-6) 110px; }
+
+  .hero{
+    padding-bottom:var(--ds-space-5);
+    margin-bottom:var(--ds-space-6);
+    border-bottom:1px solid var(--ds-color-border);
+    display:flex; align-items:flex-end; justify-content:space-between; gap:var(--ds-space-4); flex-wrap:wrap;
+  }
+  .hero h1{ font-size:var(--ds-text-2xl); font-weight:600; line-height:var(--td-line-height-headline-small); letter-spacing:-.02em; }
+  .hero p{ margin-top:6px; font-size:var(--ds-text-base); line-height:var(--td-line-height-body-medium); color:var(--ds-color-text-3); max-width:66ch; }
+
+  .scheme-grid{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:var(--ds-space-5);
+  }
+  @media (max-width:900px){
+    .scheme-grid{ grid-template-columns:1fr; }
+  }
+
+  .scheme-card{
+    background:var(--ds-color-surface);
+    border:1px solid var(--ds-color-border);
+    border-radius:var(--ds-radius-xl);
+    padding:var(--ds-space-5);
+    display:flex; flex-direction:column; gap:var(--ds-space-4);
+    transition:border-color var(--dur-fast) var(--ease-out);
+  }
+  .scheme-card:hover{ border-color:var(--ds-color-border-hover); }
+
+  .scheme-head{
+    display:flex; align-items:flex-start; justify-content:space-between; gap:var(--ds-space-3);
+  }
+  .scheme-tag{
+    display:inline-flex; align-items:center; gap:6px;
+    font-size:var(--ds-text-xs); font-weight:600;
+    color:var(--ds-color-brand-text);
+    background:var(--ds-color-brand-soft);
+    padding:3px 10px; border-radius:var(--ds-radius-pill);
+  }
+  .scheme-title{ margin-top:8px; font-size:var(--ds-text-lg); font-weight:600; line-height:var(--td-line-height-title-medium); }
+  .scheme-desc{ margin-top:4px; font-size:var(--ds-text-sm); color:var(--ds-color-text-3); line-height:var(--td-line-height-body-medium); }
+
+  .stage{
+    background:var(--ds-color-bg);
+    border:1px dashed var(--ds-color-border-hover);
+    border-radius:var(--ds-radius-lg);
+    padding:var(--ds-space-4);
+    min-height:178px;
+    display:flex; flex-direction:column; justify-content:center; gap:10px;
+    position:relative; overflow:hidden;
+  }
+  .stage-label{
+    font-size:11px; font-weight:600; color:var(--ds-color-muted);
+    letter-spacing:.04em; text-transform:uppercase;
+    margin-bottom:2px;
+  }
+
+  .btn-row{ display:flex; flex-wrap:wrap; gap:8px; }
+  .demo-btn{
+    appearance:none;
+    border:1px solid var(--ds-color-border);
+    background:var(--ds-color-surface-soft);
+    color:var(--ds-color-text-2);
+    border-radius:var(--ds-radius-md);
+    padding:6px 12px;
+    font-size:var(--ds-text-xs); font-weight:600;
+    cursor:pointer;
+    transition:background var(--dur-fast) var(--ds-ease), border-color var(--dur-fast) var(--ds-ease), transform var(--dur-fast) var(--ease-out);
+  }
+  .demo-btn:hover{ background:var(--ds-color-surface-sink); border-color:var(--ds-color-border-hover); }
+  .demo-btn:active{ transform:scale(.98); }
+  .demo-btn--brand{ background:var(--ds-color-brand); border-color:var(--ds-color-brand); color:var(--ds-color-on-brand); }
+  .demo-btn--brand:hover{ background:var(--ds-color-brand-hover); border-color:var(--ds-color-brand-hover); }
+  .demo-btn--ok{ color:var(--ds-color-success); background:var(--ds-color-success-soft); border-color:color-mix(in srgb, var(--ds-color-success) 30%, transparent); }
+  .demo-btn--warn{ color:var(--ds-color-accent-text); background:var(--ds-color-accent-soft); border-color:color-mix(in srgb, var(--ds-color-accent) 45%, transparent); }
+  .demo-btn--err{ color:var(--ds-color-danger); background:var(--ds-color-danger-soft); border-color:color-mix(in srgb, var(--ds-color-danger) 30%, transparent); }
+
+  /* =========================================================
+     共享语义图标 & 颜色映射
+     ========================================================= */
+  .t-ico{ width:16px; height:16px; flex:none; display:inline-flex; align-items:center; justify-content:center; }
+  .t-ico--spin svg{ animation:spin 900ms linear infinite; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  /* =========================================================
+     方案一：顶部灵动胶囊（Top-Center Pill）
+     ========================================================= */
+  .pill-toast{
+    display:inline-flex; align-items:center; gap:9px;
+    padding:8px 14px;
+    border-radius:var(--ds-radius-pill);
+    background:var(--ds-color-surface);
+    color:var(--ds-color-text);
+    border:1px solid var(--ds-color-border);
+    box-shadow:var(--ds-shadow-float);
+    font-size:13px; font-weight:600;
+    max-width:100%; width:fit-content;
+    pointer-events:auto;
+  }
+  .pill-toast--success{ background:var(--ds-color-success-soft); color:var(--ds-color-success); border-color:color-mix(in srgb, var(--ds-color-success) 35%, var(--ds-color-border)); }
+  .pill-toast--warning{ background:var(--ds-color-accent-soft); color:var(--ds-color-accent-text); border-color:color-mix(in srgb, var(--ds-color-accent) 50%, var(--ds-color-border)); }
+  .pill-toast--error{ background:var(--ds-color-danger-soft); color:var(--ds-color-danger); border-color:color-mix(in srgb, var(--ds-color-danger) 40%, var(--ds-color-border)); }
+  .pill-toast--info{ background:var(--ds-color-brand-soft); color:var(--ds-color-brand-text); border-color:color-mix(in srgb, var(--ds-color-brand) 35%, var(--ds-color-border)); }
+  .pill-close{
+    border:0; background:transparent; color:inherit; opacity:.6;
+    cursor:pointer; padding:2px 4px; font-size:15px; line-height:1; border-radius:var(--ds-radius-pill);
+  }
+  .pill-close:hover{ opacity:1; background:color-mix(in srgb, currentColor 12%, transparent); }
+
+  /* =========================================================
+     方案二：右上角通知卡片（Top-Right Card + 进度条 + 操作按钮）
+     ========================================================= */
+  .card-toast{
+    position:relative; overflow:hidden;
+    width:100%; max-width:360px;
+    background:var(--ds-color-surface);
+    border:1px solid var(--ds-color-border);
+    border-radius:var(--ds-radius-lg);
+    box-shadow:var(--ds-shadow-float);
+    padding:12px 14px 14px;
+    display:flex; align-items:flex-start; gap:10px;
+    pointer-events:auto;
+  }
+  .card-badge{
+    width:26px; height:26px; border-radius:var(--ds-radius-md); flex:none;
+    display:inline-flex; align-items:center; justify-content:center;
+    background:var(--ds-color-surface-sink); color:var(--ds-color-text-2);
+  }
+  .card-toast--success .card-badge{ background:var(--ds-color-success-soft); color:var(--ds-color-success); }
+  .card-toast--warning .card-badge{ background:var(--ds-color-accent-soft); color:var(--ds-color-accent-text); }
+  .card-toast--error .card-badge{ background:var(--ds-color-danger-soft); color:var(--ds-color-danger); }
+  .card-toast--info .card-badge{ background:var(--ds-color-brand-soft); color:var(--ds-color-brand-text); }
+
+  .card-body{ flex:1; min-width:0; }
+  .card-title{ font-size:var(--ds-text-sm); font-weight:600; color:var(--ds-color-text); line-height:var(--td-line-height-body-small); }
+  .card-msg{ margin-top:2px; font-size:var(--ds-text-xs); color:var(--ds-color-text-3); line-height:var(--td-line-height-body-small); }
+  .card-actions{ margin-top:8px; display:flex; align-items:center; gap:8px; }
+  .card-act-btn{
+    border:0; background:var(--ds-color-brand-soft); color:var(--ds-color-brand-text);
+    font-size:12px; font-weight:600; padding:3px 9px; border-radius:var(--ds-radius-sm);
+    cursor:pointer;
+  }
+  .card-act-btn:hover{ filter:brightness(.96); }
+  .card-progress{
+    position:absolute; left:0; right:0; bottom:0; height:2.5px;
+    background:var(--ds-color-brand);
+    transform-origin:left center;
+  }
+  .card-toast--success .card-progress{ background:var(--ds-color-success); }
+  .card-toast--warning .card-progress{ background:var(--ds-color-accent); }
+  .card-toast--error .card-progress{ background:var(--ds-color-danger); }
+
+  /* =========================================================
+     方案三：底部增强型语义条（Bottom-Center 左侧 3px 色条）
+     ========================================================= */
+  .bar-toast{
+    position:relative; overflow:hidden;
+    display:inline-flex; align-items:center; gap:10px;
+    padding:10px 14px 10px 16px;
+    border-radius:var(--ds-radius-lg);
+    background:var(--ds-color-surface);
+    color:var(--ds-color-text);
+    border:1px solid var(--ds-color-border);
+    box-shadow:var(--ds-shadow-float);
+    font-size:13px; font-weight:600;
+    max-width:min(420px, 100%);
+    pointer-events:auto;
+  }
+  .bar-toast::before{
+    content:""; position:absolute; left:0; top:0; bottom:0; width:3.5px;
+    background:var(--ds-color-border-hover);
+  }
+  .bar-toast--success::before{ background:var(--ds-color-success); }
+  .bar-toast--success .t-ico{ color:var(--ds-color-success); }
+  .bar-toast--warning::before{ background:var(--ds-color-accent); }
+  .bar-toast--warning .t-ico{ color:var(--ds-color-accent-text); }
+  .bar-toast--error::before{ background:var(--ds-color-danger); }
+  .bar-toast--error .t-ico{ color:var(--ds-color-danger); }
+  .bar-toast--info::before{ background:var(--ds-color-brand); }
+  .bar-toast--info .t-ico{ color:var(--ds-color-brand-text); }
+
+  /* =========================================================
+     实时浮层容器（使用 popover="manual" Top Layer）
+     ========================================================= */
+  .live-stack{
+    position:fixed; margin:0; padding:0; border:0; background:transparent;
+    overflow:visible; pointer-events:none;
+    display:flex; flex-direction:column; gap:8px;
+    max-width:calc(100vw - 24px);
+  }
+  .live-stack:not(:popover-open){ display:none; }
+  .live-stack--top-center{
+    inset:16px auto auto 50%; transform:translateX(-50%);
+    align-items:center;
+  }
+  .live-stack--top-right{
+    inset:20px 20px auto auto;
+    align-items:flex-end;
+    width:min(360px, calc(100vw - 32px));
+  }
+  .live-stack--bottom-center{
+    inset:auto auto 24px 50%; transform:translateX(-50%);
+    align-items:center; flex-direction:column-reverse;
+  }
+  @media (max-width:760px){
+    .live-stack--top-right{ inset:14px auto auto 50%; transform:translateX(-50%); align-items:center; }
+    .live-stack--bottom-center{ bottom:calc(20px + env(safe-area-inset-bottom)); }
+  }
+
+  .anim-in-top{ animation:toastInTop var(--dur-base) var(--ease-out) both; }
+  .anim-in-right{ animation:toastInRight var(--dur-base) var(--ease-out) both; }
+  .anim-in-bottom{ animation:toastInBottom var(--dur-base) var(--ease-out) both; }
+  @keyframes toastInTop{ from{ opacity:0; transform:translateY(-10px) scale(.97); } to{ opacity:1; transform:none; } }
+  @keyframes toastInRight{ from{ opacity:0; transform:translateX(18px); } to{ opacity:1; transform:none; } }
+  @keyframes toastInBottom{ from{ opacity:0; transform:translateY(10px) scale(.97); } to{ opacity:1; transform:none; } }
+
+  /* 方案四：原生 <dialog> 强提醒 / 确认弹窗 */
+  dialog.confirm-dialog{
+    border:0; padding:0; border-radius:var(--ds-radius-xl);
+    background:var(--ds-color-surface);
+    color:var(--ds-color-text);
+    box-shadow:var(--ds-shadow-float);
+    border:1px solid var(--ds-color-border);
+    width:min(400px, calc(100vw - 32px));
+    margin:auto;
+  }
+  dialog.confirm-dialog::backdrop{
+    background:var(--ds-color-backdrop);
+    backdrop-filter:blur(4px);
+  }
+  dialog.confirm-dialog[open]{ animation:dlgIn var(--dur-base) var(--ease-out); }
+  @keyframes dlgIn{ from{ opacity:0; transform:scale(.96) translateY(6px); } to{ opacity:1; transform:none; } }
+  .dlg-body{ padding:22px 22px 18px; display:flex; gap:14px; align-items:flex-start; }
+  .dlg-ico{
+    width:36px; height:36px; border-radius:var(--ds-radius-lg); flex:none;
+    display:inline-flex; align-items:center; justify-content:center;
+    background:var(--ds-color-danger-soft); color:var(--ds-color-danger);
+  }
+  .dlg-title{ font-size:var(--ds-text-lg); font-weight:600; line-height:var(--td-line-height-title-medium); }
+  .dlg-desc{ margin-top:6px; font-size:var(--ds-text-sm); color:var(--ds-color-text-3); line-height:var(--td-line-height-body-medium); }
+  .dlg-foot{
+    padding:12px 22px 18px;
+    display:flex; justify-content:flex-end; gap:8px;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand-link" href="index.html">
+      <span class="brand-mark" aria-hidden="true"><img src="/logo.svg" alt="" width="28" height="28"></span>
+      <span>GXSC · 消息弹窗方案对比预览</span>
+    </a>
+    <div class="top-actions">
+      <button type="button" class="demo-btn theme-btn">切换亮 / 暗色主题</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <h1>重新设计消息弹窗 · 4 套方案实时体验</h1>
+      <p>所有方案均基于项目 <code>ds.css</code> TDesign 三层设计令牌（400/600 字重、WebAIM 暗色对比度校准、<code>prefers-reduced-motion</code> 降级）与 <code>popover="manual"</code> Top Layer 构建，支持亮暗色自动适配。点击下方任意按钮即可在真实页面位置触发预览。</p>
+    </div>
+  </section>
+
+  <section class="scheme-grid">
+    <!-- 方案一 -->
+    <article class="scheme-card">
+      <div class="scheme-head">
+        <div>
+          <span class="scheme-tag">方案一 · 轻盈高频</span>
+          <h2 class="scheme-title">顶部灵动胶囊堆叠（Top-Center Pill）</h2>
+          <p class="scheme-desc">顶部居中悬浮，支持最多 3 条平滑堆叠、悬停暂停倒计时、不遮挡移动端底部导航与输入框。</p>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="stage-label">静态样式示例</div>
+        <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
+          <div class="pill-toast pill-toast--success">
+            <span class="t-ico" data-ico="success"></span>
+            <span>签到成功，经验 +10</span>
+          </div>
+          <div class="pill-toast pill-toast--warning">
+            <span class="t-ico" data-ico="warning"></span>
+            <span>内容包含敏感词，请修改后重试</span>
+          </div>
+          <div class="pill-toast pill-toast--error">
+            <span class="t-ico" data-ico="error"></span>
+            <span>网络连接超时，请检查后重试</span>
+            <button class="pill-close" type="button" aria-label="关闭">×</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="demo-btn demo-btn--ok" data-demo="pill" data-type="success" data-msg="签到成功，连续第 5 天！">弹出 Success</button>
+        <button class="demo-btn demo-btn--warn" data-demo="pill" data-type="warning" data-msg="草稿尚未保存，请注意备份">弹出 Warning</button>
+        <button class="demo-btn demo-btn--err" data-demo="pill" data-type="error" data-msg="发布失败：服务器返回 500">弹出 Error</button>
+        <button class="demo-btn demo-btn--brand" data-demo="pill" data-type="info" data-msg="已复制帖子链接到剪贴板">弹出 Info</button>
+        <button class="demo-btn" data-demo="pill-burst">连发 3 条测试堆叠</button>
+      </div>
+    </article>
+
+    <!-- 方案二 -->
+    <article class="scheme-card">
+      <div class="scheme-head">
+        <div>
+          <span class="scheme-tag">方案二 · 桌面与后台推荐</span>
+          <h2 class="scheme-title">右上角通知卡片流（Top-Right Cards）</h2>
+          <p class="scheme-desc">支持标题 + 正文双行层级、行动按钮（撤销/查看）、底部 2px 倒计时进度条，悬停时自动暂停。</p>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="stage-label">静态样式示例</div>
+        <div style="display:flex; justify-content:center;">
+          <div class="card-toast card-toast--info">
+            <span class="card-badge"><span class="t-ico" data-ico="info"></span></span>
+            <div class="card-body">
+              <div class="card-title">帖子已移至回收站</div>
+              <div class="card-msg">「高一新学期选课指南」将在 7 天后彻底删除</div>
+              <div class="card-actions">
+                <button class="card-act-btn" type="button">撤销删除</button>
+              </div>
+            </div>
+            <button class="pill-close" type="button" aria-label="关闭">×</button>
+            <div class="card-progress" style="transform:scaleX(.62);"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="demo-btn demo-btn--ok" data-demo="card" data-type="success" data-title="保存成功" data-msg="站点全局设置已实时生效">弹出 Success</button>
+        <button class="demo-btn demo-btn--brand" data-demo="card" data-type="info" data-title="已移至回收站" data-msg="可在 5 秒内点击下方按钮撤销" data-act="撤销">带操作按钮</button>
+        <button class="demo-btn demo-btn--warn" data-demo="card" data-type="warning" data-title="审核队列积压" data-msg="当前有 12 条新帖等待管理员处理" data-act="去处理">弹出 Warning</button>
+        <button class="demo-btn demo-btn--err" data-demo="card" data-type="error" data-title="请求失败" data-msg="登录凭证已过期，请重新登录">弹出 Error</button>
+      </div>
+    </article>
+
+    <!-- 方案三 -->
+    <article class="scheme-card">
+      <div class="scheme-head">
+        <div>
+          <span class="scheme-tag">方案三 · 零迁移成本</span>
+          <h2 class="scheme-title">底部增强型语义条（Bottom-Center Bar）</h2>
+          <p class="scheme-desc">保留当前底部居中位置与移动端单手可达性，升级为左侧 3.5px 语义色条 + SVG 图标 + 堆叠支持。</p>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="stage-label">静态样式示例</div>
+        <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
+          <div class="bar-toast bar-toast--success">
+            <span class="t-ico" data-ico="success"></span>
+            <span>评论发布成功</span>
+          </div>
+          <div class="bar-toast bar-toast--info">
+            <span class="t-ico t-ico--spin" data-ico="loading"></span>
+            <span>正在上传图片 (2/3)…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="demo-btn demo-btn--ok" data-demo="bar" data-type="success" data-msg="评论发布成功">弹出 Success</button>
+        <button class="demo-btn demo-btn--warn" data-demo="bar" data-type="warning" data-msg="操作过于频繁，请稍后再试">弹出 Warning</button>
+        <button class="demo-btn demo-btn--err" data-demo="bar" data-type="error" data-msg="删除失败：没有操作权限">弹出 Error</button>
+        <button class="demo-btn demo-btn--brand" data-demo="bar" data-type="loading" data-msg="正在同步云端数据…">弹出 Loading</button>
+      </div>
+    </article>
+
+    <!-- 方案四 -->
+    <article class="scheme-card">
+      <div class="scheme-head">
+        <div>
+          <span class="scheme-tag">方案四 · 体系化分层</span>
+          <h2 class="scheme-title">双轨分层制（轻胶囊 + 模态确认框）</h2>
+          <p class="scheme-desc">日常反馈走顶部轻胶囊；重要错误或高风险操作（删帖、封禁）走原生 <code>&lt;dialog&gt;</code> 毛玻璃强提醒弹窗。</p>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="stage-label">强提醒 / 确认弹窗示意</div>
+        <div style="background:var(--ds-color-surface); border:1px solid var(--ds-color-border); border-radius:var(--ds-radius-lg); padding:12px 14px; box-shadow:var(--ds-shadow-float); display:flex; align-items:center; justify-content:space-between; gap:12px;">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span class="dlg-ico" style="width:30px;height:30px;" data-ico="error"></span>
+            <div>
+              <div style="font-size:var(--ds-text-sm);font-weight:600;">确认删除该帖子？</div>
+              <div style="font-size:12px;color:var(--ds-color-text-3);">删除后评论与点赞记录将一并清空</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:6px; flex:none;">
+            <span class="demo-btn" style="padding:4px 10px;">取消</span>
+            <span class="demo-btn demo-btn--err" style="padding:4px 10px;">确认删除</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="demo-btn demo-btn--brand" data-demo="pill" data-type="success" data-msg="普通反馈：已加入收藏夹">触发轨道 1（轻胶囊）</button>
+        <button class="demo-btn demo-btn--err" data-demo="confirm">触发轨道 2（强确认弹窗）</button>
+      </div>
+    </article>
+  </section>
+</main>
+
+<!-- 实时浮层容器（Popover Top Layer） -->
+<div id="stackTopCenter" class="live-stack live-stack--top-center" popover="manual"></div>
+<div id="stackTopRight" class="live-stack live-stack--top-right" popover="manual"></div>
+<div id="stackBottomCenter" class="live-stack live-stack--bottom-center" popover="manual"></div>
+
+<!-- 方案四：原生模态确认弹窗 -->
+<dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="dlgTitle">
+  <div class="dlg-body">
+    <span class="dlg-ico" data-ico="error"></span>
+    <div>
+      <h3 class="dlg-title" id="dlgTitle">确认删除这条帖子？</h3>
+      <p class="dlg-desc">删除后将无法恢复，该帖下的全部评论与互动数据也会同步移除。</p>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="demo-btn" id="dlgCancel">取消</button>
+    <button type="button" class="demo-btn demo-btn--err" id="dlgConfirm">确认删除</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  'use strict';
+
+  const ICONS = {
+    success: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" class="t-icon t-icon-check-circle-filled"><path fill="currentColor" d="M12 23c6.08 0 11-4.92 11-11S18.08 1 12 1 1 5.92 1 12s4.92 11 11 11ZM7.5 10.59l3 3 6-6L17.91 9 10.5 16.41 6.09 12 7.5 10.59Z"/></svg>',
+    warning: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" class="t-icon t-icon-error-circle-filled"><path fill="currentColor" d="M12 1c6.08 0 11 4.92 11 11s-4.92 11-11 11S1 18.08 1 12 5.92 1 12 1Zm-1 13h2V6.5h-2V14Zm2 1.5h-2v2h2v-2Z"/></svg>',
+    error:   '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" class="t-icon t-icon-error-circle-filled"><path fill="currentColor" d="M12 1c6.08 0 11 4.92 11 11s-4.92 11-11 11S1 18.08 1 12 5.92 1 12 1Zm-1 13h2V6.5h-2V14Zm2 1.5h-2v2h2v-2Z"/></svg>',
+    info:    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" class="t-icon t-icon-info-circle-filled"><path fill="currentColor" d="M12 23c6.08 0 11-4.92 11-11S18.08 1 12 1 1 5.92 1 12s4.92 11 11 11Zm-1-14.5V6.5h2v2h-2ZM13 10v7.5h-2V10h2Z"/></svg>',
+    loading: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" class="t-icon t-icon-loading"><path fill="currentColor" d="M12 2.25A9.75 9.75 0 0 0 12 21.75v-2.44a7.31 7.31 0 1 1 7.31-7.31h2.44A9.75 9.75 0 0 0 12 2.25Z"/></svg>'
+  };
+
+  document.querySelectorAll('[data-ico]').forEach((el) => {
+    const k = el.getAttribute('data-ico');
+    if (ICONS[k]) el.innerHTML = ICONS[k];
+  });
+
+  function ensurePopover(stack) {
+    if (typeof stack.showPopover === 'function') {
+      try { stack.showPopover(); } catch {}
+    }
+  }
+  function maybeHidePopover(stack) {
+    if (stack.children.length === 0 && typeof stack.hidePopover === 'function') {
+      try { stack.hidePopover(); } catch {}
+    }
+  }
+
+  function mountWithTimer(stack, el, duration, maxItems, onProgress) {
+    ensurePopover(stack);
+    while (stack.children.length >= maxItems) {
+      stack.lastElementChild.remove();
+    }
+    stack.prepend(el);
+
+    if (!duration) return;
+    let remaining = duration;
+    let start = performance.now();
+    let rafId = 0;
+    let paused = false;
+
+    function tick(now) {
+      if (!el.isConnected) return;
+      if (!paused) {
+        const elapsed = now - start;
+        const left = Math.max(0, remaining - elapsed);
+        if (onProgress) onProgress(left / duration);
+        if (left <= 0) {
+          el.remove();
+          maybeHidePopover(stack);
+          return;
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+    rafId = requestAnimationFrame(tick);
+
+    el.addEventListener('mouseenter', () => {
+      if (paused) return;
+      paused = true;
+      remaining = Math.max(0, remaining - (performance.now() - start));
+    });
+    el.addEventListener('mouseleave', () => {
+      if (!paused) return;
+      paused = false;
+      start = performance.now();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }
+
+  /* 方案一：顶部胶囊 */
+  function firePill(type, text) {
+    const stack = document.getElementById('stackTopCenter');
+    const el = document.createElement('div');
+    el.className = `pill-toast pill-toast--${type} anim-in-top`;
+    el.innerHTML = `<span class="t-ico">${ICONS[type] || ICONS.info}</span><span></span>`;
+    el.querySelector('span:last-child').textContent = text;
+    if (type === 'error') {
+      const x = document.createElement('button');
+      x.className = 'pill-close'; x.type = 'button'; x.textContent = '×';
+      x.onclick = () => { el.remove(); maybeHidePopover(stack); };
+      el.appendChild(x);
+    }
+    mountWithTimer(stack, el, type === 'error' ? 5500 : 3200, 3);
+  }
+
+  function firePillBurst() {
+    firePill('info', '正在校验表单…');
+    setTimeout(() => firePill('success', '第 2 条：图片压缩完成'), 180);
+    setTimeout(() => firePill('warning', '第 3 条：仅保留最近 3 条堆叠'), 360);
+  }
+
+  /* 方案二：右上角卡片 */
+  function fireCard(type, title, msg, actionLabel) {
+    const stack = document.getElementById('stackTopRight');
+    const el = document.createElement('div');
+    el.className = `card-toast card-toast--${type} anim-in-right`;
+    el.innerHTML = `
+      <span class="card-badge"><span class="t-ico">${ICONS[type] || ICONS.info}</span></span>
+      <div class="card-body">
+        <div class="card-title"></div>
+        <div class="card-msg"></div>
+      </div>
+      <button class="pill-close" type="button" aria-label="关闭">×</button>
+      <div class="card-progress"></div>
+    `;
+    el.querySelector('.card-title').textContent = title;
+    el.querySelector('.card-msg').textContent = msg;
+    if (actionLabel) {
+      const actWrap = document.createElement('div');
+      actWrap.className = 'card-actions';
+      const btn = document.createElement('button');
+      btn.className = 'card-act-btn'; btn.type = 'button'; btn.textContent = actionLabel;
+      btn.onclick = () => {
+        el.remove(); maybeHidePopover(stack);
+        firePill('success', `已触发「${actionLabel}」操作`);
+      };
+      actWrap.appendChild(btn);
+      el.querySelector('.card-body').appendChild(actWrap);
+    }
+    el.querySelector('.pill-close').onclick = () => { el.remove(); maybeHidePopover(stack); };
+    const bar = el.querySelector('.card-progress');
+    mountWithTimer(stack, el, 4600, 4, (ratio) => {
+      bar.style.transform = `scaleX(${ratio})`;
+    });
+  }
+
+  /* 方案三：底部增强条 */
+  function fireBar(type, text) {
+    const stack = document.getElementById('stackBottomCenter');
+    const el = document.createElement('div');
+    el.className = `bar-toast bar-toast--${type} anim-in-bottom`;
+    const spinCls = type === 'loading' ? ' t-ico--spin' : '';
+    el.innerHTML = `<span class="t-ico${spinCls}">${ICONS[type] || ICONS.info}</span><span></span>`;
+    el.querySelector('span:last-child').textContent = text;
+    const x = document.createElement('button');
+    x.className = 'pill-close'; x.type = 'button'; x.textContent = '×';
+    x.onclick = () => { el.remove(); maybeHidePopover(stack); };
+    el.appendChild(x);
+    mountWithTimer(stack, el, type === 'loading' ? 2800 : 3800, 3);
+  }
+
+  /* 方案四：原生模态确认框 */
+  const dlg = document.getElementById('confirmDialog');
+  function openConfirmModal() { dlg.showModal(); }
+  document.getElementById('dlgCancel').onclick = () => dlg.close();
+  document.getElementById('dlgConfirm').onclick = () => {
+    dlg.close();
+    firePill('success', '帖子已删除（双轨确认完成）');
+  };
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg) dlg.close();
+  });
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-demo]') : null;
+    if (!btn) return;
+    const kind = btn.dataset.demo;
+    if (kind === 'pill') firePill(btn.dataset.type, btn.dataset.msg);
+    else if (kind === 'pill-burst') firePillBurst();
+    else if (kind === 'card') fireCard(btn.dataset.type, btn.dataset.title, btn.dataset.msg, btn.dataset.act);
+    else if (kind === 'bar') fireBar(btn.dataset.type, btn.dataset.msg);
+    else if (kind === 'confirm') openConfirmModal();
+  });
+})();
+</script>
+</body>
+</html>

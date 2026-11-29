@@ -6,10 +6,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { translateMysqlToSqlite } from './sql-compat.js';
 
 function stripLeadingSqlComments(sql) {
   let s = String(sql || '');
-  while (true) {
+  while (s.length > 0) {
     s = s.trimStart();
     if (s.startsWith('--')) {
       const nl = s.indexOf('\n');
@@ -83,8 +84,8 @@ class D1PreparedStatement {
       results: [],
       meta: {
         changes: Number(info.changes || 0),
-        last_row_id: Number(info.lastInsertRowid || 0)
-      }
+        last_row_id: Number(info.lastInsertRowid || 0),
+      },
     };
   }
 }
@@ -93,7 +94,9 @@ const MAX_STMT_CACHE = 256;
 
 export class NodeD1Database {
   constructor(dbFilePath) {
-    if (dbFilePath !== ':memory:') {
+    this._isMemory = dbFilePath === ':memory:';
+    this._closed = false;
+    if (!this._isMemory) {
       fs.mkdirSync(path.dirname(dbFilePath), { recursive: true });
     }
     this.sqlite = new DatabaseSync(dbFilePath);
@@ -104,7 +107,7 @@ export class NodeD1Database {
   _prepareStmt(sql) {
     let stmt = this.stmtCache.get(sql);
     if (stmt) return stmt;
-    stmt = this.sqlite.prepare(sql);
+    stmt = this.sqlite.prepare(translateMysqlToSqlite(sql));
     if (this.stmtCache.size >= MAX_STMT_CACHE) {
       const oldestKey = this.stmtCache.keys().next().value;
       if (oldestKey !== undefined) this.stmtCache.delete(oldestKey);
@@ -118,6 +121,7 @@ export class NodeD1Database {
   }
 
   async batch(statements) {
+    if (!Array.isArray(statements) || statements.length === 0) return [];
     const out = [];
     this.sqlite.exec('BEGIN IMMEDIATE');
     try {
@@ -133,8 +137,8 @@ export class NodeD1Database {
             results: [],
             meta: {
               changes: Number(info.changes || 0),
-              last_row_id: Number(info.lastInsertRowid || 0)
-            }
+              last_row_id: Number(info.lastInsertRowid || 0),
+            },
           });
         }
       }
@@ -148,12 +152,17 @@ export class NodeD1Database {
 
   async exec(sql) {
     this.stmtCache.clear();
-    this.sqlite.exec(sql);
+    this.sqlite.exec(translateMysqlToSqlite(sql));
     return { count: 1 };
   }
 
   close() {
+    if (this._closed) return;
+    this._closed = true;
     this.stmtCache.clear();
+    if (!this._isMemory) {
+      try { this.sqlite.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch {}
+    }
     this.sqlite.close();
   }
 }
@@ -178,7 +187,7 @@ export function applyMigrations(d1, migrationsDir) {
     const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
     d1.sqlite.exec('BEGIN IMMEDIATE');
     try {
-      d1.sqlite.exec(sql);
+      d1.sqlite.exec(translateMysqlToSqlite(sql));
       d1.sqlite
         .prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)')
         .run(file, new Date().toISOString());

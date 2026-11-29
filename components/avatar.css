@@ -1,23 +1,22 @@
 /* ==========================================================================
-   Avatar · 单一实现（所有页面共用这一个文件）
+   Avatar · TDesign Avatar 单一实现（所有页面共用这一个文件，docs/ui.md）
    规则：
      有 nameColor  → 字色 = 名字颜色，底色 = 该色 14%
      匿名内容      → 中性灰，不透露主色信息
-     都没有        → 主色 12%（兜底）
+     都没有        → 腾讯蓝浅底（--td-brand-color-light）+ 品牌字色
    尺寸只用 class（xs/sm/md/lg/xl），不要传自定义尺寸。
    ========================================================================== */
 
-.av{
+.av {
   --av-size: 32px;
-  --av-color: var(--ds-color-brand-strong);
-
+  --av-color: var(--ds-color-brand-text);
   width: var(--av-size);
   height: var(--av-size);
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: var(--td-radius-circle, 50%);
   font-size: calc(var(--av-size) * .42);
   font-weight: 600;
   line-height: 1;
@@ -25,33 +24,103 @@
   user-select: none;
   overflow: hidden;
 
-  /* 兜底：主色 12% */
-  color: var(--ds-color-brand-strong);
-  background: rgba(14, 127, 192, .12);
-  background: color-mix(in srgb, var(--ds-color-brand) 12%, transparent);
+  /* 兜底：TDesign 品牌浅底 + 品牌色文字 */
+  color: var(--ds-color-brand-text);
+  background: var(--ds-color-brand-soft);
 }
 
 /* 有名字颜色：14% 底 + 同色字 */
-.av[data-tone]{
+.av[data-tone] {
   color: var(--av-color);
   background: var(--ds-color-surface-soft);
   background: color-mix(in srgb, var(--av-color) 14%, transparent);
 }
 
-/* 匿名：中性灰 */
-.av--anon{
+/* 匿名：TDesign 组件中性灰 */
+.av--anon {
   color: var(--ds-color-text-3);
   background: var(--ds-color-surface-sink);
 }
 
 /* 无资料（占位、骨架）：纯中性块，不暗示任何身份 */
-.av--ghost{
+.av--ghost {
   background: var(--ds-color-border);
   color: transparent;
 }
 
-.av--xs{ --av-size: 20px; }
-.av--sm{ --av-size: 26px; }
-.av--md{ --av-size: 32px; }
-.av--lg{ --av-size: 40px; }
-.av--xl{ --av-size: 48px; }
+.av--xs {
+  --av-size: 20px;
+}
+.av--sm {
+  --av-size: 26px;
+}
+.av--md {
+  --av-size: 32px;
+}
+.av--lg {
+  --av-size: 40px;
+}
+.av--xl {
+  --av-size: 48px;
+}
+
+/* 头像右下角 LV1~LV6 等级角标（全量引用 ds.css 中的 TDesign 等级语义令牌） */
+.av-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin-right: var(--td-size-3, 6px);
+}
+.av-lv {
+  position: absolute;
+  right: -8px;
+  bottom: -3px;
+  padding: 1px var(--ds-space-1, 4px);
+  border-radius: var(--ds-radius-pill);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.av--sm + .av-lv {
+  font-size: 8px;
+  padding: 1px var(--ds-space-1, 4px);
+  right: -8px;
+  bottom: -3px;
+}
+.av-lv--lv1 {
+  background: var(--ds-lv1-bg);
+  color: var(--ds-lv1-fg);
+  border-color: var(--ds-lv1-bd);
+}
+.av-lv--lv2 {
+  background: var(--ds-lv2-bg);
+  color: var(--ds-lv2-fg);
+  border-color: var(--ds-lv2-bd);
+}
+.av-lv--lv3 {
+  background: var(--ds-lv3-bg);
+  color: var(--ds-lv3-fg);
+  border-color: var(--ds-lv3-bd);
+}
+.av-lv--lv4 {
+  background: var(--ds-lv4-bg);
+  color: var(--ds-lv4-fg);
+  border-color: var(--ds-lv4-bd);
+}
+.av-lv--lv5 {
+  background: var(--ds-lv5-bg);
+  color: var(--ds-lv5-fg);
+  border-color: var(--ds-lv5-bd);
+}
+.av-lv--lv6 {
+  background: var(--ds-lv6-bg);
+  color: var(--ds-lv6-fg);
+  border-color: var(--ds-lv6-bd);
+}

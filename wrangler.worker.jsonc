@@ -7,14 +7,16 @@
     "directory": ".",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/", "/*.html", "/ds.css", "/js/*", "/components/*", "/api", "/api/*", "/post", "/post/*", "/admin", "/tokens", "/chat", "/vendor/*", "/favicon.ico"]
+    "run_worker_first": true
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "rippling",
       "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "migrations"
+      // wrangler 不做方言转译，必须指向由 `npm run db:gen-sqlite` 生成的 SQLite 方言迁移。
+      // 直接用 migrations/ 会因 ENGINE=InnoDB / FROM DUAL / INSERT IGNORE 建表失败。
+      "migrations_dir": "migrations/sqlite"
     }
   ],
   "vars": {

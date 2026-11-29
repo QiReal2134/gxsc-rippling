@@ -1,6 +1,6 @@
 # Rippling 产品实现原理
 
-Rippling（西街口）是一个面向校园场景的社区论坛系统。当前架构采用**零构建、零第三方服务端依赖**的原生全栈方案：前端使用原生 HTML / CSS / JavaScript 多页应用，后端通过统一的 `src/app.js` 同时兼容本地 Node.js（`server.mjs` + `node:sqlite`）与线上 Cloudflare Worker（`src/worker.js` + Static Assets + Cloudflare D1）。
+Rippling（三初校园墙）是一个面向校园场景的社区论坛系统。当前架构采用**零构建、零第三方服务端依赖**的原生全栈方案：前端使用原生 HTML / CSS / JavaScript 多页应用，后端通过统一的 `src/app.js` 同时兼容本地 Node.js（`server.mjs` + `node:sqlite`）与线上 Cloudflare Worker（`src/worker.js` + Static Assets + Cloudflare D1）。
 
 ## 一、整体结构
 
@@ -31,7 +31,7 @@ Rippling（西街口）是一个面向校园场景的社区论坛系统。当前
 - **页面入口**：
   - `index.html`：首页推荐流、置顶内容区、板块切换、搜索、发帖与表白/投票/大事记交互。
   - `post.html`：单条帖子详情与评论区（Worker 下 `/post` 与 `/post/*` 会重写至此）。
-  - `chat.html`：公共聊天室页面（Worker 下 `/chat` 会重写至此），支持多频道切换、轮询拉取、引用回复与撤回。
+  - `chat.html`：公共聊天室历史入口（自动无感重定向至 `index.html?nav=chat`，聊天室面板已整合至首页原地切换）。
   - `admin.html`：管理后台（Worker 下 `/admin` 会重写至此），包含内容审核、违禁词库管理、用户与权限管理、站点配置等。
   - `tokens.html`：设计令牌与基础组件预览页。
 - **共享脚本与样式**：

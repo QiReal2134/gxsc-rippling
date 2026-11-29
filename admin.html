@@ -4,263 +4,595 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>站务后台 · 西街口</title>
-<script src="js/prefs.js"></script>
-<link rel="stylesheet" href="ds.css">
-<link rel="stylesheet" href="components/sidebar.css">
-<link rel="stylesheet" href="components/avatar.css">
+<title>三初表白墙 · 管理后台</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<script src="js/prefs.js?v=03432a5c"></script>
+<link rel="stylesheet" href="vendor/tdesign.min.css">
+<link rel="stylesheet" href="ds.css?v=ef028180">
+<link rel="stylesheet" href="components/sidebar.css?v=83d4178a">
+<link rel="stylesheet" href="components/avatar.css?v=2ffc7dd5">
 <style>
+  /* ================= TDesign 中后台全局框架与 8px 栅格 ================= */
   .shell{ display:flex; min-height:100vh; }
   .main{ flex:1; min-width:0; margin-left:var(--ds-rail); }
 
-  /* ================= 顶栏 ================= */
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible{
+    outline:2px solid var(--ds-color-focus);
+    outline-offset:2px;
+  }
+
+  /* ================= 顶栏（混合导航：全局操作 + 区域面包屑） ================= */
   .topbar{
     position:sticky; top:0; z-index:20;
-    height:56px;
-    display:flex; align-items:center; gap:var(--ds-space-4);
-    padding:0 var(--ds-space-6);
-    background:var(--ds-color-bg);
-    background:color-mix(in srgb, var(--ds-color-bg) 88%, transparent);
+    height:var(--td-size-14);
+    display:flex; align-items:center; gap:var(--td-size-6);
+    padding:0 var(--td-size-8);
+    background:var(--td-bg-color-page);
+    background:color-mix(in srgb, var(--td-bg-color-page) 90%, transparent);
     -webkit-backdrop-filter:blur(10px);
     backdrop-filter:blur(10px);
-    border-bottom:1px solid var(--ds-color-border);
+    border-bottom:1px solid var(--td-component-stroke);
   }
   .menu-btn{ display:none; }
+  .crumb{ display:flex; flex-direction:column; justify-content:center; min-width:0; }
   .crumb h1{
-    font-size:var(--ds-text-lg); font-weight:600;
-    letter-spacing:-.01em; line-height:1.25;
+    font-size:var(--td-font-size-title-medium);
+    font-weight:600;
+    line-height:var(--td-line-height-title-medium);
+    letter-spacing:-.01em;
+    color:var(--td-text-color-primary);
+    margin:0;
   }
-  .crumb p{
-    font-size:var(--ds-text-xs); color:var(--ds-color-text-3); margin-top:2px;
+  .crumb-sub{
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    font-weight:400;
+    color:var(--td-text-color-secondary);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
   }
 
-  .top-actions{ margin-left:auto; display:flex; align-items:center; gap:var(--ds-space-2); }
+  .top-actions{ margin-left:auto; display:flex; align-items:center; gap:var(--td-size-4); }
 
   .search{
-    display:flex; align-items:center; gap:var(--ds-space-2);
-    height:34px; padding:0 var(--ds-space-3);
-    width:208px;
-    border:1px solid transparent;
-    border-radius:var(--ds-radius-pill);
-    background:var(--ds-color-surface-soft);
-    color:var(--ds-color-text-3);
-    transition:border-color var(--dur-fast) var(--ease-out),
-               background-color var(--dur-fast) var(--ease-out);
+    display:flex; align-items:center; gap:var(--td-size-4);
+    height:var(--td-comp-size-m); padding:0 var(--td-size-5);
+    width:224px;
+    border:1px solid var(--td-component-stroke);
+    border-radius:var(--td-radius-round);
+    background:var(--td-bg-color-secondarycontainer);
+    color:var(--td-text-color-secondary);
+    transition:border-color var(--td-anim-duration-fast) var(--td-anim-time-fn-ease-out),
+               background-color var(--td-anim-duration-fast) var(--td-anim-time-fn-ease-out);
   }
-  @media (hover:hover){ .search:hover{ background:var(--ds-color-surface); border-color:var(--ds-color-border); } }
+  @media (hover:hover){
+    .search:hover{
+      background:var(--td-bg-color-container);
+      border-color:var(--td-component-border);
+    }
+  }
   .search:focus-within{
-    background:var(--ds-color-surface);
+    background:var(--td-bg-color-container);
     border-color:var(--ds-color-focus);
-    outline:2px solid var(--ds-color-focus);
-    outline-offset:-1px;
+    box-shadow:0 0 0 2px var(--td-brand-color-focus);
   }
-  .search svg{ width:15px; height:15px; flex:none; }
+  .search svg{ width:16px; height:16px; flex:none; }
   .search input{
     border:0; background:transparent; outline:none;
-    font:inherit; font-size:var(--ds-text-sm); color:var(--ds-color-text);
+    font:inherit; font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    color:var(--td-text-color-primary);
     width:100%;
   }
-  .search input::placeholder{ color:var(--ds-ink-4); }
+  .search input:focus-visible{ outline:none; }
+  .search input::placeholder{ color:var(--td-text-color-placeholder); }
 
-  .content{ padding:var(--ds-space-6) var(--ds-space-6) 48px; }
+  .content{ padding:var(--td-size-8) var(--td-size-8) var(--td-size-13); }
   .content > .ds-grid{ max-width:1360px; margin:0 auto; }
 
-  /* 未登录管理员提示横条 */
+  /* 未登录管理员引导横条 */
   .admin-banner{
-    background:var(--ds-color-brand-soft);
-    border:1px solid var(--ds-color-border);
-    border-radius:var(--ds-radius-md);
-    padding:var(--ds-space-3) var(--ds-space-4);
-    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3);
+    background:var(--td-brand-color-light);
+    border:1px solid var(--td-brand-color-3);
+    border-radius:var(--td-radius-medium);
+    padding:var(--td-size-5) var(--td-size-6);
+    display:flex; align-items:center; justify-content:space-between; gap:var(--td-size-5);
     flex-wrap:wrap;
-    font-size:var(--ds-text-sm); color:var(--ds-color-text);
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    color:var(--td-text-color-primary);
+  }
+  .admin-banner__lead{
+    display:flex; align-items:center; gap:var(--td-size-4);
+  }
+  .admin-banner__icon{
+    width:20px; height:20px; flex:none; color:var(--td-brand-color);
   }
 
   /* ================= KPI 四卡 ================= */
   .kpi{
-    display:flex; flex-direction:column; gap:6px;
-    padding:var(--ds-space-4) var(--ds-space-5);
-    transition:border-color var(--dur-fast) var(--ease-out);
+    display:flex; flex-direction:column; gap:var(--td-size-2);
+    padding:var(--td-size-6);
+    animation:dsFadeInUp var(--dur-base) var(--ease-out) both;
+    transition:border-color var(--td-anim-duration-fast) var(--td-anim-time-fn-ease-out),
+               box-shadow var(--td-anim-duration-base) var(--td-anim-time-fn-ease-out),
+               transform var(--td-anim-duration-fast) var(--td-anim-time-fn-ease-out);
   }
+  .kpi:nth-child(2){ animation-delay:32ms; }
+  .kpi:nth-child(3){ animation-delay:64ms; }
+  .kpi:nth-child(4){ animation-delay:96ms; }
   @media (hover:hover){
-    .kpi:hover{ border-color:var(--ds-color-border-hover); }
+    .kpi:hover{
+      border-color:var(--td-component-border);
+      transform:translateY(-2px);
+      box-shadow:var(--td-shadow-1);
+    }
   }
-  .kpi-top{
-    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-2);
+  .kpi-label{
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    font-weight:400;
+    color:var(--td-text-color-secondary);
   }
-  .kpi-label{ font-size:var(--ds-text-xs); font-weight:500; color:var(--ds-color-text-3); }
   .kpi-value{
-    font-size:26px; font-weight:600; line-height:1.15;
+    font-size:var(--td-font-size-headline-medium);
+    line-height:var(--td-line-height-headline-medium);
+    font-weight:600;
     letter-spacing:-.02em;
     font-variant-numeric:tabular-nums;
-    color:var(--ds-color-text);
+    color:var(--td-text-color-primary);
   }
   .kpi--accent .kpi-value{ color:var(--ds-color-accent-text); }
 
   /* ================= 发帖趋势柱状图 ================= */
   .chart-stage{
     height:216px;
-    padding:var(--ds-space-4) var(--ds-space-4) var(--ds-space-3);
-    border-radius:var(--ds-radius-sm);
-    background:var(--ds-color-surface-soft);
-    border:1px solid var(--ds-color-border);
+    padding:var(--td-size-6) var(--td-size-6) var(--td-size-5);
+    border-radius:var(--td-radius-medium);
+    background:var(--td-bg-color-secondarycontainer);
+    border:1px solid var(--td-component-stroke);
     display:flex; flex-direction:column; justify-content:space-between;
     position:relative;
   }
   .chart-plot{
     flex:1; position:relative;
     display:grid; grid-template-columns:repeat(7, minmax(0,1fr));
-    gap:var(--ds-space-3); align-items:end;
-    padding:var(--ds-space-4) var(--ds-space-2) 0;
-    border-bottom:1px solid var(--ds-color-border);
+    gap:var(--td-size-5); align-items:end;
+    padding:var(--td-size-6) var(--td-size-4) 0;
+    border-bottom:1px solid var(--td-component-stroke);
   }
   .chart-gridline{
     position:absolute; left:0; right:0; height:1px;
-    background:var(--ds-color-border); pointer-events:none;
+    background:var(--td-component-stroke); pointer-events:none;
   }
   .chart-col{
     position:relative; z-index:1; height:100%;
-    display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:4px;
+    display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:var(--td-size-2);
   }
   .chart-val{
-    font-size:11px; color:var(--ds-color-text-3);
-    font-variant-numeric:tabular-nums; line-height:1;
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    color:var(--td-text-color-secondary);
+    font-variant-numeric:tabular-nums;
   }
   .chart-bar{
     width:100%; max-width:28px; min-height:2px;
-    border-radius:3px 3px 0 0;
-    background:var(--ds-color-border-hover);
-    transition:height var(--dur-base) var(--ease-out),
-               background-color var(--dur-fast) var(--ease-out);
+    border-radius:var(--td-radius-default) var(--td-radius-default) 0 0;
+    background:var(--td-component-border);
+    transition:height var(--td-anim-duration-base) var(--td-anim-time-fn-ease-out),
+               background-color var(--td-anim-duration-fast) var(--td-anim-time-fn-ease-out);
   }
-  .chart-col.is-peak .chart-bar{ background:var(--ds-color-brand); }
-  .chart-col.is-peak .chart-val{ color:var(--ds-color-brand-text); font-weight:600; }
+  .chart-col.is-peak .chart-bar{ background:var(--td-brand-color); }
+  .chart-col.is-peak .chart-val{ color:var(--td-text-color-brand); font-weight:600; }
   @media (hover:hover){
-    .chart-col:hover .chart-bar{ background:var(--ds-color-brand-hover); }
+    .chart-col:hover .chart-bar{ background:var(--td-brand-color-hover); }
   }
   .chart-axis{
     display:grid; grid-template-columns:repeat(7, minmax(0,1fr));
-    gap:var(--ds-space-3);
-    padding:var(--ds-space-2) var(--ds-space-2) 0;
+    gap:var(--td-size-5);
+    padding:var(--td-size-4) var(--td-size-4) 0;
     text-align:center;
-    font-size:var(--ds-text-xs); color:var(--ds-color-text-3);
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    color:var(--td-text-color-secondary);
     font-variant-numeric:tabular-nums;
   }
 
-  /* ================= 动态列表 ================= */
+  /* ================= 操作日志列表 ================= */
   .feed{
     display:flex; flex-direction:column;
-    transition:opacity var(--dur-base) var(--ease-out);
+    transition:opacity var(--td-anim-duration-base) var(--td-anim-time-fn-ease-out);
   }
   .feed-item{
-    display:flex; gap:var(--ds-space-3); align-items:center;
-    padding:var(--ds-space-3) 0;
+    display:flex; gap:var(--td-size-5); align-items:center;
+    padding:var(--td-size-5) 0;
   }
-  .feed-item + .feed-item{ border-top:1px solid var(--ds-color-border); }
-  .feed-item:first-child{ padding-top:4px; }
-  .feed-item:last-child{ padding-bottom:4px; }
-  .feed-lines{ flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
-  .feed-text{ font-size:var(--ds-text-sm); color:var(--ds-color-text-2); line-height:1.45; }
-  .feed-meta{ font-size:var(--ds-text-xs); color:var(--ds-ink-4); font-variant-numeric:tabular-nums; }
+  .feed-item + .feed-item{ border-top:1px solid var(--td-component-stroke); }
+  .feed-item:first-child{ padding-top:var(--td-size-2); }
+  .feed-item:last-child{ padding-bottom:var(--td-size-2); }
+  .feed-lines{ flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--td-size-1); }
+  .feed-text{
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    color:var(--td-text-color-primary);
+  }
+  .feed-meta{
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    color:var(--td-text-color-secondary);
+    font-variant-numeric:tabular-nums;
+  }
+  .empty-inline{
+    padding:var(--td-size-8) 0;
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    color:var(--td-text-color-secondary);
+    text-align:center;
+  }
 
-  /* ================= 内容表格 ================= */
+  /* ================= 表格、筛选工具栏与批量操作 ================= */
   .card-pad-head{
-    padding:var(--ds-space-5) var(--ds-space-5) var(--ds-space-4);
+    padding:var(--td-size-7) var(--td-size-7) var(--td-size-6);
     margin-bottom:0;
+    flex-wrap:wrap;
   }
-  .toolbar{ display:flex; align-items:center; gap:var(--ds-space-2); flex-wrap:wrap; }
+  .card-title-group{
+    display:flex; align-items:center; gap:var(--td-size-4); flex-wrap:wrap;
+  }
+  .toolbar{ display:flex; align-items:center; gap:var(--td-size-4); flex-wrap:wrap; }
+  .toolbar-input{ width:200px; height:var(--td-comp-size-m); }
+
+  /* 选择后触发：批量操作上下文栏 */
+  .batch-bar{
+    display:flex; align-items:center; justify-content:space-between; gap:var(--td-size-4);
+    flex-wrap:wrap;
+    padding:var(--td-size-4) var(--td-size-7);
+    background:var(--td-brand-color-light);
+    border-top:1px solid var(--td-brand-color-3);
+    border-bottom:1px solid var(--td-brand-color-3);
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    color:var(--td-text-color-primary);
+  }
+  .batch-bar__info{ display:flex; align-items:center; gap:var(--td-size-4); font-weight:600; }
+  .batch-bar__actions{ display:flex; align-items:center; gap:var(--td-size-4); flex-wrap:wrap; }
+
   .table-wrap{ overflow-x:auto; }
   table{
     width:100%;
     border-collapse:collapse;
-    font-size:var(--ds-text-base);
-    min-width:640px;
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    min-width:680px;
   }
   thead th{
     text-align:left;
-    font-size:var(--ds-text-xs); font-weight:600;
-    color:var(--ds-color-text-3);
-    padding:var(--ds-space-3) var(--ds-space-5);
-    background:var(--ds-color-surface-soft);
-    border-top:1px solid var(--ds-color-border);
-    border-bottom:1px solid var(--ds-color-border);
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    font-weight:600;
+    color:var(--td-text-color-secondary);
+    padding:var(--td-size-5) var(--td-size-6);
+    background:var(--td-bg-color-secondarycontainer);
+    border-top:1px solid var(--td-component-stroke);
+    border-bottom:1px solid var(--td-component-stroke);
     white-space:nowrap;
   }
+  tbody tr{
+    transition:background-color var(--td-anim-duration-fast) var(--td-anim-time-fn-ease-out);
+  }
   tbody td{
-    padding:var(--ds-space-3) var(--ds-space-5);
-    border-bottom:1px solid var(--ds-color-border);
+    padding:var(--td-size-5) var(--td-size-6);
+    border-bottom:1px solid var(--td-component-stroke);
     vertical-align:middle;
+    color:var(--td-text-color-primary);
   }
   tbody tr:last-child td{ border-bottom:0; }
-  @media (hover:hover){ tbody tr:hover{ background:var(--ds-color-surface-soft); } }
-  .cell-title{ width:42%; font-weight:600; color:var(--ds-color-text); }
-  .cell-author{ width:16%; font-size:var(--ds-text-sm); color:var(--ds-color-text-2); }
-  .cell-status{ width:14%; }
-  .cell-time{ width:14%; font-size:var(--ds-text-xs); color:var(--ds-ink-4); font-variant-numeric:tabular-nums; }
-  .cell-act{ width:14%; text-align:right; white-space:nowrap; }
+  @media (hover:hover){ tbody tr:hover{ background:var(--td-bg-color-container-hover); } }
+  tbody tr.is-selected{ background:var(--td-brand-color-light); }
 
-  .table-foot{
-    display:flex; align-items:center; justify-content:space-between; gap:var(--ds-space-3);
-    padding:var(--ds-space-3) var(--ds-space-5);
-    border-top:1px solid var(--ds-color-border);
-    font-size:var(--ds-text-sm); color:var(--ds-color-text-3);
+  .cell-check{ width:44px; text-align:center; }
+  .t-check-native{
+    width:16px; height:16px; margin:0; vertical-align:middle;
+    accent-color:var(--td-brand-color);
+    cursor:pointer;
+  }
+  .cell-title{ width:40%; font-weight:600; color:var(--td-text-color-primary); }
+  .cell-reason{
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    font-weight:400;
+    color:var(--td-text-color-brand);
+    margin-top:var(--td-size-2);
+  }
+  .cell-author{ width:15%; color:var(--td-text-color-primary); }
+  .cell-status{ width:13%; }
+  .cell-time{
+    width:14%;
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    color:var(--td-text-color-secondary);
     font-variant-numeric:tabular-nums;
   }
-  .pager{ display:flex; align-items:center; gap:var(--ds-space-1); }
-  .pager .ds-icon-btn{ width:32px; height:32px; }
-  .pager .ds-icon-btn svg{ width:15px; height:15px; }
+  .cell-act{ width:18%; text-align:right; white-space:nowrap; }
+  .cell-mono{
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    color:var(--td-text-color-secondary);
+    font-variant-numeric:tabular-nums;
+  }
+  .table-empty-cell{
+    text-align:center;
+    padding:var(--td-size-10) var(--td-size-6);
+    color:var(--td-text-color-secondary);
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+  }
+  .table-empty-cell--error{ color:var(--td-error-color); }
 
-  /* ================= 设置表单 ================= */
+  /* TDesign 状态圆点标签 */
+  .t-tag--dot{
+    display:inline-flex; align-items:center; gap:var(--td-size-3);
+  }
+  .t-tag--dot::before{
+    content:"";
+    width:6px; height:6px; border-radius:var(--td-radius-circle);
+    background:currentColor; flex:none;
+  }
+  .t-tag--lv1{ background:var(--ds-lv1-bg); color:var(--ds-lv1-fg); border:1px solid var(--ds-lv1-bd); }
+  .t-tag--lv2{ background:var(--ds-lv2-bg); color:var(--ds-lv2-fg); border:1px solid var(--ds-lv2-bd); }
+  .t-tag--lv3{ background:var(--ds-lv3-bg); color:var(--ds-lv3-fg); border:1px solid var(--ds-lv3-bd); }
+  .t-tag--lv4{ background:var(--ds-lv4-bg); color:var(--ds-lv4-fg); border:1px solid var(--ds-lv4-bd); }
+  .t-tag--lv5{ background:var(--ds-lv5-bg); color:var(--ds-lv5-fg); border:1px solid var(--ds-lv5-bd); }
+  .t-tag--lv6{ background:var(--ds-lv6-bg); color:var(--ds-lv6-fg); border:1px solid var(--ds-lv6-bd); }
+  .t-tag--ownner{ background:var(--td-warning-color-light); color:var(--ds-color-accent-text); border:1px solid var(--td-warning-color-3); }
+  .t-tag--admin{ background:var(--td-brand-color-light); color:var(--td-text-color-brand); border:1px solid var(--td-brand-color-3); }
+
+  .btn-danger-text{ color:var(--td-error-color); }
+  .btn-success-text{ color:var(--td-success-color-6); }
+  .dark .btn-success-text{ color:var(--td-success-color-7); }
+
+  .table-foot{
+    display:flex; align-items:center; justify-content:space-between; gap:var(--td-size-5);
+    padding:var(--td-size-5) var(--td-size-7);
+    border-top:1px solid var(--td-component-stroke);
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    color:var(--td-text-color-secondary);
+    font-variant-numeric:tabular-nums;
+  }
+  .pager{ display:flex; align-items:center; gap:var(--td-size-2); }
+  .pager-text{ padding:0 var(--td-size-3); font-variant-numeric:tabular-nums; }
+  .pager .t-button{ width:var(--td-comp-size-m); height:var(--td-comp-size-m); }
+  .pager .t-button svg{ width:16px; height:16px; }
+
+  /* ================= 站点配置与违禁词面板 ================= */
   .form-grid{
     display:grid;
     grid-template-columns:repeat(2, minmax(0,1fr));
-    gap:var(--ds-space-4) var(--ds-space-5);
+    gap:var(--td-size-6) var(--td-size-7);
   }
   .span-2{ grid-column:1 / -1; }
-  .form-actions{
-    display:flex; align-items:center; gap:var(--ds-space-2); justify-content:flex-end;
-    margin-top:var(--ds-space-5); padding-top:var(--ds-space-4);
-    border-top:1px solid var(--ds-color-border);
+  .form-section-title{
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    font-weight:600;
+    color:var(--td-text-color-secondary);
+    padding-top:var(--td-size-4);
+    border-top:1px solid var(--td-component-stroke);
+    display:flex; align-items:center; justify-content:space-between; gap:var(--td-size-4);
   }
-  .form-actions .hint{ margin-right:auto; font-size:var(--ds-text-sm); color:var(--ds-color-text-3); }
+  .field-hint{
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    color:var(--td-text-color-secondary);
+    margin:0;
+  }
+  .textarea-sm{ height:80px; }
+  .form-actions{
+    display:flex; align-items:center; gap:var(--td-size-4); justify-content:flex-end;
+    margin-top:var(--td-size-7); padding-top:var(--td-size-6);
+    border-top:1px solid var(--td-component-stroke);
+  }
+  .form-actions .hint{
+    margin-right:auto;
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    color:var(--td-text-color-secondary);
+  }
 
+  .fw-panel{
+    padding:0 var(--td-size-7) var(--td-size-6);
+    display:flex; flex-direction:column; gap:var(--td-size-5);
+  }
+  .fw-form{
+    display:flex; gap:var(--td-size-4); flex-wrap:wrap; align-items:flex-end;
+  }
+  .fw-field-word{ flex:2; min-width:220px; }
+  .fw-field-cat{ min-width:136px; }
+  .fw-field-act{ min-width:144px; }
+  .fw-textarea{ min-height:44px; resize:vertical; }
+  .fw-test-box{
+    display:flex; gap:var(--td-size-4); flex-wrap:wrap; align-items:center;
+    padding:var(--td-size-4) var(--td-size-5);
+    border-radius:var(--td-radius-medium);
+    background:var(--td-bg-color-secondarycontainer);
+    border:1px solid var(--td-component-stroke);
+  }
+  .fw-test-input{ flex:1; min-width:200px; }
+  .fw-test-result{
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    color:var(--td-text-color-secondary);
+  }
+
+  .user-title-sel{ height:var(--td-comp-size-m); font-size:var(--td-font-size-body-small); }
+  .user-level-sel{
+    width:76px; height:var(--td-comp-size-m);
+    display:inline-block; font-size:var(--td-font-size-body-small);
+    margin-right:var(--td-size-3);
+  }
+
+  /* ================= 抽屉预览 & TDesign 确认弹窗 ================= */
   .backdrop{
     position:fixed; inset:0;
-    background:var(--ds-color-backdrop);
+    background:var(--td-mask-active);
     opacity:0; pointer-events:none;
-    transition:opacity var(--dur-base) var(--ease-out);
+    transition:opacity var(--td-anim-duration-base) var(--td-anim-time-fn-ease-out);
     z-index:25;
   }
+  .preview-backdrop{
+    position:fixed; inset:0;
+    background:var(--td-mask-active);
+    opacity:0; pointer-events:none;
+    transition:opacity var(--td-anim-duration-moderate) var(--td-anim-time-fn-ease-out);
+    z-index:35;
+  }
+  .preview-backdrop.show{ opacity:1; pointer-events:auto; }
+  .preview-drawer{
+    position:fixed; top:0; right:0; bottom:0;
+    width:min(464px, 100vw);
+    background:var(--td-bg-color-container);
+    border-left:1px solid var(--td-component-stroke);
+    box-shadow:var(--td-shadow-3);
+    z-index:40;
+    display:flex; flex-direction:column;
+    transform:translateX(100%);
+    transition:transform 280ms var(--td-anim-time-fn-ease-out);
+  }
+  .preview-drawer.show{ transform:translateX(0); }
+  .preview-drawer__head{
+    display:flex; align-items:center; justify-content:space-between; gap:var(--td-size-4);
+    padding:var(--td-size-6) var(--td-size-8);
+    border-bottom:1px solid var(--td-component-stroke);
+  }
+  .preview-drawer__title{
+    font-size:var(--td-font-size-title-large);
+    line-height:var(--td-line-height-title-large);
+    font-weight:600;
+    color:var(--td-text-color-primary);
+    margin:0;
+  }
+  .preview-drawer__body{
+    flex:1; overflow-y:auto;
+    padding:var(--td-size-8);
+    display:flex; flex-direction:column; gap:var(--td-size-6);
+  }
+  .preview-meta{
+    display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:var(--td-size-4);
+    padding:var(--td-size-5);
+    border-radius:var(--td-radius-medium);
+    background:var(--td-bg-color-secondarycontainer);
+    border:1px solid var(--td-component-stroke);
+  }
+  .preview-meta__label{
+    font-size:var(--td-font-size-body-small);
+    line-height:var(--td-line-height-body-small);
+    color:var(--td-text-color-secondary);
+  }
+  .preview-meta__val{
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    font-weight:600;
+    color:var(--td-text-color-primary);
+    font-variant-numeric:tabular-nums;
+    margin-top:var(--td-size-1);
+  }
+  .preview-post-title{
+    font-size:var(--td-font-size-title-extraLarge);
+    line-height:28px;
+    font-weight:600;
+    color:var(--td-text-color-primary);
+    word-break:break-word;
+  }
+  .preview-reason-box{
+    padding:var(--td-size-5);
+    border-radius:var(--td-radius-medium);
+    background:var(--td-brand-color-light);
+    border:1px solid var(--td-brand-color-3);
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    color:var(--td-text-color-primary);
+  }
+  .preview-drawer__foot{
+    display:flex; align-items:center; justify-content:space-between; gap:var(--td-size-4);
+    flex-wrap:wrap;
+    padding:var(--td-size-6) var(--td-size-8);
+    border-top:1px solid var(--td-component-stroke);
+    background:var(--td-bg-color-secondarycontainer);
+  }
 
-  /* ================= 响应式 ================= */
-  @media (max-width:1180px){
+  /* TDesign 模态确认对话框 */
+  dialog.td-dialog{
+    border:1px solid var(--td-component-stroke);
+    border-radius:var(--td-radius-large);
+    background:var(--td-bg-color-container);
+    color:var(--td-text-color-primary);
+    box-shadow:var(--td-shadow-3);
+    padding:0;
+    width:min(440px, calc(100vw - 32px));
+    margin:auto;
+  }
+  dialog.td-dialog::backdrop{
+    background:var(--td-mask-active);
+  }
+  .td-dialog__head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:var(--td-size-6) var(--td-size-8) var(--td-size-4);
+  }
+  .td-dialog__title{
+    font-size:var(--td-font-size-title-medium);
+    line-height:var(--td-line-height-title-medium);
+    font-weight:600;
+    margin:0;
+  }
+  .td-dialog__body{
+    padding:0 var(--td-size-8) var(--td-size-6);
+    display:flex; flex-direction:column; gap:var(--td-size-5);
+    font-size:var(--td-font-size-body-medium);
+    line-height:var(--td-line-height-body-medium);
+    color:var(--td-text-color-secondary);
+  }
+  .td-dialog__foot{
+    display:flex; align-items:center; justify-content:flex-end; gap:var(--td-size-4);
+    padding:var(--td-size-4) var(--td-size-8) var(--td-size-6);
+  }
+
+  /* ================= 响应式断点（TDesign 1200 / 992 / 768 + 760 侧栏对齐） ================= */
+  @media (max-width:1200px){
     .kpi{ grid-column:span 6; }
     .chart-card, .feed-card, .cfg-card{ grid-column:span 12; }
   }
 
-  @media (max-width:1024px){
-    .topbar{ padding:0 var(--ds-space-4); }
-    .content{ padding:var(--ds-space-4) var(--ds-space-4) 40px; }
-    .search{ width:180px; }
+  @media (max-width:992px){
+    .topbar{ padding:0 var(--td-size-6); }
+    .content{ padding:var(--td-size-6) var(--td-size-6) var(--td-size-12); }
+    .search{ width:184px; }
+  }
+
+  @media (max-width:860px){
+    .kpi, .chart-card, .feed-card, .cfg-card{ grid-column:span 1; }
+  }
+
+  @media (max-width:768px){
+    .crumb-sub, .search, .top-link{ display:none; }
+    .topbar{ gap:var(--td-size-4); }
+    .form-grid{ grid-template-columns:1fr; }
+    .table-foot{ flex-wrap:wrap; }
+    table{ min-width:0; }
+    .col-hide-sm{ display:none; }
+    thead th, tbody td{ padding:var(--td-size-5) var(--td-size-5); }
+    .card-pad-head{ padding:var(--td-size-6); }
+    .fw-panel{ padding:0 var(--td-size-6) var(--td-size-5); }
+    .form-actions{ flex-wrap:wrap; justify-content:flex-start; }
+    .form-actions .hint{ width:100%; margin:0 0 var(--td-size-2); }
+    .form-actions .t-button{ flex:1; }
   }
 
   @media (max-width:760px){
     .backdrop.show{ opacity:1; pointer-events:auto; }
     .main{ margin-left:0; }
     .menu-btn{ display:inline-flex; }
-    .crumb p, .search, .top-link{ display:none; }
-    .topbar{ height:56px; gap:var(--ds-space-2); }
-    .kpi{ grid-column:span 12; }
-    .form-grid{ grid-template-columns:1fr; }
-    .table-foot{ flex-wrap:wrap; }
-    table{ min-width:0; }
-    th:nth-child(2), td:nth-child(2),
-    th:nth-child(4), td:nth-child(4){ display:none; }
-    thead th, tbody td{ padding:var(--ds-space-3) var(--ds-space-4); }
-    .card-pad-head{ padding:var(--ds-space-4); }
-    .form-actions{ flex-wrap:wrap; justify-content:flex-start; }
-    .form-actions .hint{ width:100%; margin:0 0 4px; }
-    .form-actions .ds-btn{ flex:1; }
   }
 </style>
 </head>
@@ -279,9 +611,9 @@
   <div class="main">
 
     <header class="topbar">
-      <button class="ds-icon-btn menu-btn" type="button" aria-label="打开导航菜单" aria-expanded="false" id="menuBtn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-          <path d="M4 7h16M4 12h16M4 17h16"/>
+      <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square menu-btn" type="button" aria-label="打开导航菜单" aria-expanded="false" id="menuBtn">
+        <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-view-list" aria-hidden="true">
+          <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M3 5h18M3 12h18M3 19h18"/>
         </svg>
       </button>
 
@@ -290,27 +622,27 @@
       </div>
 
       <div class="top-actions">
-        <a class="ds-btn ds-btn--ghost ds-btn--sm top-link" href="index.html">广场</a>
+        <a class="t-button t-button--variant-text t-button--theme-default t-size-s top-link" href="index.html">广场</a>
+        <button class="t-button t-button--variant-text t-button--theme-default t-size-s top-link" type="button" data-auth-open="password" hidden>改密</button>
 
         <label class="search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="6.3"/><path d="m15.8 15.8 4.2 4.2"/>
+          <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-search" aria-hidden="true">
+            <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="m15.8 15.8 5.3 5.3m-5.3-5.3a7.5 7.5 0 1 1-10.6-10.6 7.5 7.5 0 0 1 10.6 10.6Z"/>
           </svg>
-          <input type="search" id="queueSearch" placeholder="筛选…" aria-label="筛选内容队列">
+          <input type="search" id="queueSearch" placeholder="筛选标题或发布者…" aria-label="筛选内容队列">
         </label>
 
-        <button class="ds-icon-btn theme-btn" type="button" aria-label="切换到深色模式" aria-pressed="false">
-          <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20 14.4A8.2 8.2 0 0 1 9.6 4a8.4 8.4 0 1 0 10.4 10.4z"/>
+        <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square theme-btn" type="button" aria-label="切换到深色模式" aria-pressed="false">
+          <svg class="i-moon t-icon t-icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path stroke="currentColor" stroke-width="2" d="M20.54 14.85A8.1 8.1 0 0 1 19 15a8 8 0 0 1-8-8c0-1.46.32-2.82 1-4a9 9 0 1 0 8.54 11.85Z"/>
           </svg>
-          <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"/>
-            <path d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/>
+          <svg class="i-sun t-icon t-icon-sunny" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm-5 9v1m0-20v1M3 12H2m20 0h-1M5.64 18.36l-.71.71M19.07 4.93l-.71.71M5.64 5.64l-.71-.71m14.14 14.14-.71-.71"/>
           </svg>
         </button>
 
         <span data-auth-slot>
-          <button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-auth-open="login">登录</button>
+          <button class="t-button t-button--variant-base t-button--theme-primary t-size-s" type="button" data-auth-open="login">登录</button>
         </span>
       </div>
     </header>
@@ -318,40 +650,45 @@
     <main class="content">
       <div class="ds-grid">
 
-        <!-- 未登录管理员提示横条 -->
+        <!-- 任务前引导：未登录管理员提示横条 -->
         <div class="admin-banner ds-col-12" id="adminAuthBanner" hidden>
-          <span id="adminAuthBannerText">请登录管理员账号</span>
-          <button class="ds-btn ds-btn--primary ds-btn--sm" type="button" data-auth-open="login">登录</button>
+          <span class="admin-banner__lead">
+            <svg viewBox="0 0 24 24" fill="none" class="admin-banner__icon" aria-hidden="true">
+              <path stroke="currentColor" stroke-width="2" d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-11v5m0-8h.01"/>
+            </svg>
+            <span id="adminAuthBannerText">请登录管理员账号以查看站务数据并执行审核操作</span>
+          </span>
+          <button class="t-button t-button--variant-base t-button--theme-primary t-size-s" type="button" data-auth-open="login">登录</button>
         </div>
 
         <!-- KPI ×4 -->
-        <section class="ds-card kpi ds-col-3" data-admin-group="dashboard data users" aria-label="今日发帖指标">
+        <section class="t-card t-card--bordered kpi ds-col-3" data-admin-group="dashboard data users" aria-label="今日发帖指标">
           <p class="kpi-label">今日发帖</p>
           <p class="kpi-value" id="kpiTodayPosts">—</p>
         </section>
 
-        <section class="ds-card kpi ds-col-3" data-admin-group="dashboard data users" aria-label="累计注册用户">
+        <section class="t-card t-card--bordered kpi ds-col-3" data-admin-group="dashboard data users" aria-label="累计注册用户">
           <p class="kpi-label">注册成员</p>
           <p class="kpi-value" id="kpiUsers">—</p>
         </section>
 
-        <section class="ds-card kpi kpi--accent ds-col-3" data-admin-group="dashboard data posts" aria-label="待审核队列">
+        <section class="t-card t-card--bordered kpi kpi--accent ds-col-3" data-admin-group="dashboard data posts" aria-label="待审核队列">
           <p class="kpi-label">待审核</p>
           <p class="kpi-value" id="kpiPending">—</p>
         </section>
 
-        <section class="ds-card kpi ds-col-3" data-admin-group="dashboard data users" aria-label="活跃会话">
+        <section class="t-card t-card--bordered kpi ds-col-3" data-admin-group="dashboard data users" aria-label="活跃会话">
           <p class="kpi-label">在线会话</p>
           <p class="kpi-value" id="kpiSessions">—</p>
         </section>
 
         <!-- 发帖趋势 -->
-        <section class="ds-card chart-card ds-col-8" data-admin-group="dashboard data" aria-label="发帖活跃趋势">
-          <div class="ds-card-head">
-            <h2 class="ds-card-title">发帖趋势</h2>
-            <div class="ds-seg" id="rangeSeg" role="group" aria-label="统计周期">
-              <button type="button" data-range="7d" aria-pressed="true">7 天</button>
-              <button type="button" data-range="30d" aria-pressed="false">30 天</button>
+        <section class="t-card t-card--bordered chart-card ds-col-8" data-admin-group="dashboard data" aria-label="发帖活跃趋势">
+          <div class="t-card__header-row">
+            <h2 class="t-card__title">发帖趋势</h2>
+            <div class="t-radio-group t-radio-group--filled" id="rangeSeg" role="group" aria-label="统计周期">
+              <button class="t-radio-button" type="button" data-range="7d" aria-pressed="true">7 天</button>
+              <button class="t-radio-button" type="button" data-range="30d" aria-pressed="false">30 天</button>
             </div>
           </div>
 
@@ -374,34 +711,34 @@
           </div>
         </section>
 
-        <!-- 最近动态 -->
-        <section class="ds-card feed-card ds-col-4" data-admin-group="dashboard comments users" aria-label="社区巡查动态">
-          <div class="ds-card-head">
-            <h2 class="ds-card-title">操作日志</h2>
-            <button class="ds-icon-btn" type="button" id="feedRefreshBtn" aria-label="刷新动态">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.2"/>
+        <!-- 操作日志 -->
+        <section class="t-card t-card--bordered feed-card ds-col-4" data-admin-group="dashboard comments users" aria-label="社区巡查动态">
+          <div class="t-card__header-row">
+            <h2 class="t-card__title">操作日志</h2>
+            <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square" type="button" id="feedRefreshBtn" aria-label="刷新动态">
+              <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-refresh" aria-hidden="true">
+                <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M21.45 13A9.5 9.5 0 0 1 3.38 16M2.5 20.5v-5h3M2.55 11A9.5 9.5 0 0 1 20.62 8m.88-4.5v5h-3"/>
               </svg>
             </button>
           </div>
 
           <div class="feed" id="adminFeed">
-            <p style="padding:20px 0;font-size:var(--ds-text-sm);color:var(--ds-color-text-3);text-align:center">登录后查看站务操作记录</p>
+            <p class="empty-inline">登录后查看站务操作记录</p>
           </div>
         </section>
 
         <!-- 访问 IP 归纳（betterLog） -->
-        <section class="ds-card ds-card--pad0 ds-col-12" data-admin-group="dashboard data users" aria-label="访问 IP 归纳">
-          <div class="ds-card-head card-pad-head">
-            <div>
-              <h2 class="ds-card-title">访问 IP 归纳</h2>
-              <p class="ds-card-sub">按 IP 合并统计访问与限流（5 次/秒）。</p>
+        <section class="t-card t-card--bordered ds-col-12" data-admin-group="dashboard data users" aria-label="访问 IP 归纳">
+          <div class="t-card__header-row card-pad-head">
+            <div class="card-title-group">
+              <h2 class="t-card__title">访问 IP 归纳</h2>
+              <span class="t-tag t-tag--default t-tag--light ds-num" id="ipCountBadge">0 个 IP</span>
             </div>
             <div class="toolbar">
-              <span class="ds-badge ds-num" id="ipCountBadge">0 个 IP</span>
-              <button class="ds-icon-btn" type="button" id="ipRefreshBtn" aria-label="刷新访问 IP 归纳">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.2"/>
+              <input class="t-input t-input--native toolbar-input" id="ipSearchInput" type="search" placeholder="筛选 IP 或请求路径…" aria-label="筛选访问 IP">
+              <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square" type="button" id="ipRefreshBtn" aria-label="刷新访问 IP 归纳">
+                <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-refresh" aria-hidden="true">
+                  <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M21.45 13A9.5 9.5 0 0 1 3.38 16M2.5 20.5v-5h3M2.55 11A9.5 9.5 0 0 1 20.62 8m.88-4.5v5h-3"/>
                 </svg>
               </button>
             </div>
@@ -415,27 +752,43 @@
                   <th style="width:12%">访问次数</th>
                   <th style="width:14%">限流拦截</th>
                   <th style="width:32%">最近请求</th>
-                  <th style="width:22%">首次 / 最近访问</th>
+                  <th class="col-hide-sm" style="width:22%">首次 / 最近访问</th>
                 </tr>
               </thead>
               <tbody id="ipLogsTbody">
                 <tr>
-                  <td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">登录后加载 IP 访问日志</td>
+                  <td colspan="5" class="table-empty-cell">登录后加载 IP 访问日志</td>
                 </tr>
               </tbody>
             </table>
           </div>
         </section>
 
-        <!-- 内容队列 -->
-        <section class="ds-card ds-card--pad0 ds-col-12" data-admin-group="dashboard posts boards comments" aria-label="内容管理列表">
-          <div class="ds-card-head card-pad-head">
-            <h2 class="ds-card-title">内容审核</h2>
+        <!-- 内容队列：筛选工具栏 + 选择后触发批量操作 + 抽屉详情预览 -->
+        <section class="t-card t-card--bordered ds-col-12" data-admin-group="dashboard posts boards comments" aria-label="内容管理列表">
+          <div class="t-card__header-row card-pad-head">
+            <div class="card-title-group">
+              <h2 class="t-card__title">内容审核</h2>
+            </div>
             <div class="toolbar">
-              <div class="ds-seg" id="tableFilterSeg" role="group" aria-label="列表筛选">
-                <button type="button" data-filter="all" aria-pressed="true">全部</button>
-                <button type="button" data-filter="pending" aria-pressed="false">待审核</button>
+              <div class="t-radio-group t-radio-group--filled" id="tableFilterSeg" role="group" aria-label="列表筛选">
+                <button class="t-radio-button" type="button" data-filter="all" aria-pressed="true">全部</button>
+                <button class="t-radio-button" type="button" data-filter="pending" aria-pressed="false">待审核</button>
               </div>
+              <button class="t-button t-button--variant-text t-button--theme-default t-size-s" type="button" id="queueFilterResetBtn" hidden>重置筛选</button>
+            </div>
+          </div>
+
+          <!-- 选择后触发：批量操作栏 -->
+          <div class="batch-bar" id="batchActionBar" hidden>
+            <div class="batch-bar__info">
+              <span id="batchSelectedText" class="ds-num">已选 0 项</span>
+            </div>
+            <div class="batch-bar__actions">
+              <button class="t-button t-button--variant-base t-button--theme-primary t-size-s" type="button" data-batch-act="approve">批量通过</button>
+              <button class="t-button t-button--variant-outline t-button--theme-default t-size-s" type="button" data-batch-act="archive">批量归档</button>
+              <button class="t-button t-button--variant-outline t-button--theme-danger t-size-s" type="button" data-batch-act="reject">批量拦截</button>
+              <button class="t-button t-button--variant-text t-button--theme-default t-size-s" type="button" id="batchClearBtn">取消选择</button>
             </div>
           </div>
 
@@ -444,16 +797,17 @@
               <table>
                 <thead>
                   <tr>
+                    <th class="cell-check"><input class="t-check-native" type="checkbox" id="queueSelectAll" aria-label="全选本页内容"></th>
                     <th class="cell-title">标题</th>
-                    <th class="cell-author">发布者</th>
+                    <th class="cell-author col-hide-sm">发布者</th>
                     <th class="cell-status">状态</th>
-                    <th class="cell-time">时间</th>
+                    <th class="cell-time col-hide-sm">时间</th>
                     <th class="cell-act">操作</th>
                   </tr>
                 </thead>
                 <tbody id="queueTbody">
                   <tr>
-                    <td colspan="5" style="text-align:center;padding:28px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">登录后加载内容队列</td>
+                    <td colspan="6" class="table-empty-cell">登录后加载内容队列</td>
                   </tr>
                 </tbody>
               </table>
@@ -462,41 +816,45 @@
             <div class="table-foot">
               <span id="queueCountText">共 — 条</span>
               <div class="pager">
-                <button class="ds-icon-btn" type="button" id="prevPageBtn" aria-label="上一页" disabled>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg>
+                <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square" type="button" id="prevPageBtn" aria-label="上一页" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-chevron-left" aria-hidden="true"><path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M14.5 17.5 9 12l5.5-5.5"/></svg>
                 </button>
-                <span id="pagerText" style="padding:0 6px">1 / 1</span>
-                <button class="ds-icon-btn" type="button" id="nextPageBtn" aria-label="下一页" disabled>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg>
+                <span class="pager-text" id="pagerText">1 / 1</span>
+                <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square" type="button" id="nextPageBtn" aria-label="下一页" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-chevron-right" aria-hidden="true"><path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M9.5 17.5 15 12 9.5 6.5"/></svg>
                 </button>
               </div>
             </div>
           </div>
 
-          <div class="ds-state" id="tableEmptyState" hidden style="border:0;border-top:1px solid var(--ds-color-border);border-radius:0">
-            <span class="ds-state-ico ds-state-ico--brand" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m5 12 4.5 4.5L19 7"/>
+          <div class="t-empty t-empty--card" id="tableEmptyState" hidden style="border:0;border-top:1px solid var(--td-component-stroke);border-radius:0">
+            <span class="t-empty__icon-wrap t-empty__icon-wrap--brand" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" class="t-icon t-icon-check-circle">
+                <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M2 12a10 10 0 1 1 20 0 10 10 0 0 1-20 0Zm14.5-3-6 6-3-3"/>
               </svg>
             </span>
-            <h3 class="ds-state-title" id="tableEmptyTitle">暂无待审内容</h3>
+            <h3 class="t-empty__title" id="tableEmptyTitle">暂无待审内容</h3>
+            <div class="t-empty__actions">
+              <button class="t-button t-button--variant-outline t-button--theme-default t-size-s" type="button" id="tableEmptyResetBtn" hidden>重置筛选条件</button>
+            </div>
           </div>
         </section>
 
         <!-- 社区参数与三档登录墙 -->
-        <section class="ds-card cfg-card ds-col-6" data-admin-group="dashboard boards settings" aria-label="站点配置表单">
-          <div class="ds-card-head">
-            <h2 class="ds-card-title">站点设置</h2>
+        <section class="t-card t-card--bordered cfg-card ds-col-6" data-admin-group="dashboard boards settings" aria-label="站点配置表单">
+          <div class="t-card__header-row">
+            <h2 class="t-card__title">站点设置</h2>
+            <span class="t-tag t-tag--default t-tag--light ds-num" id="posterCountBadge">0 张海报</span>
           </div>
 
           <form class="form-grid" id="settingsForm" novalidate>
             <div class="ds-field">
               <label class="ds-label" for="siteName">站点名称</label>
-              <input class="ds-input" id="siteName" type="text" maxlength="40" value="西街口">
+              <input class="t-input t-input--native" id="siteName" type="text" maxlength="40" value="三初校园墙">
             </div>
             <div class="ds-field">
               <label class="ds-label" for="perPage">每页条数</label>
-              <select class="ds-select ds-num" id="perPage">
+              <select class="t-input t-input--native ds-num" id="perPage">
                 <option value="10">10</option>
                 <option value="20" selected>20</option>
                 <option value="30">30</option>
@@ -505,104 +863,115 @@
             </div>
             <div class="ds-field span-2">
               <span class="ds-label">访问权限</span>
-              <div class="ds-seg" id="wallSeg" role="group" aria-label="登录墙档位">
-                <button type="button" data-wall="none" aria-pressed="true">公开</button>
-                <button type="button" data-wall="soft" aria-pressed="false">仅单帖</button>
-                <button type="button" data-wall="hard" aria-pressed="false">需登录</button>
+              <div class="t-radio-group t-radio-group--filled" id="wallSeg" role="group" aria-label="登录墙档位">
+                <button class="t-radio-button" type="button" data-wall="none" aria-pressed="true">公开</button>
+                <button class="t-radio-button" type="button" data-wall="soft" aria-pressed="false">仅单帖</button>
+                <button class="t-radio-button" type="button" data-wall="hard" aria-pressed="false">需登录</button>
               </div>
             </div>
             <div class="ds-field span-2">
               <label class="ds-label" for="intro">站点简介</label>
-              <textarea class="ds-textarea" id="intro" style="height:76px"></textarea>
+              <textarea class="t-textarea__inner textarea-sm" id="intro"></textarea>
             </div>
             <div class="ds-field span-2">
-              <label class="ds-switch">
-                <input type="checkbox" id="anon" checked>
-                允许匿名发布
+              <label class="t-switch-label">
+                <input class="t-switch__former" type="checkbox" id="anon" checked>
+                <span class="t-switch t-size-m"><span class="t-switch__handle"></span></span>
+                <span>允许匿名发布</span>
               </label>
+            </div>
+            <div class="ds-field span-2">
+              <label class="t-switch-label">
+                <input class="t-switch__former" type="checkbox" id="posterEnabled" checked>
+                <span class="t-switch t-size-m"><span class="t-switch__handle"></span></span>
+                <span>显示首页轮播海报</span>
+              </label>
+            </div>
+            <div class="ds-field span-2">
+              <label class="ds-label" for="posterSlides">轮播海报（每行一张：图片地址 或 图片地址 | 跳转链接）</label>
+              <textarea class="t-textarea__inner textarea-sm" id="posterSlides" placeholder="/poster-default.png"></textarea>
+              <p class="field-hint">支持批量粘贴多行海报地址，保存后立即同步到广场首页。</p>
             </div>
           </form>
 
           <div class="form-actions">
             <span class="hint" id="saveHint" aria-live="polite"></span>
-            <button class="ds-btn ds-btn--primary" type="button" id="saveBtn">保存</button>
+            <button class="t-button t-button--variant-base t-button--theme-primary" type="button" id="saveBtn">保存</button>
           </div>
         </section>
 
         <!-- 外观与动效：两层主题 + 三态动效 -->
-        <section class="ds-card cfg-card ds-col-6" data-admin-group="dashboard settings" aria-label="外观与动效">
-          <div class="ds-card-head">
-            <h2 class="ds-card-title">外观</h2>
-            <span class="ds-badge ds-badge--brand" id="themeBadge">跟随全站</span>
+        <section class="t-card t-card--bordered cfg-card ds-col-6" data-admin-group="dashboard settings" aria-label="外观与动效">
+          <div class="t-card__header-row">
+            <h2 class="t-card__title">外观</h2>
+            <span class="t-tag t-tag--light t-tag--primary" id="themeBadge">跟随全站</span>
           </div>
 
           <div class="form-grid">
             <div class="ds-field span-2">
               <span class="ds-label">主题</span>
-              <div class="ds-seg" id="themeSeg" role="group" aria-label="主题">
-                <button type="button" data-mode="site">跟随全站</button>
-                <button type="button" data-mode="light">明亮</button>
-                <button type="button" data-mode="dark">深色</button>
+              <div class="t-radio-group t-radio-group--filled" id="themeSeg" role="group" aria-label="主题">
+                <button class="t-radio-button" type="button" data-mode="site">跟随全站</button>
+                <button class="t-radio-button" type="button" data-mode="light">明亮</button>
+                <button class="t-radio-button" type="button" data-mode="dark">深色</button>
               </div>
-              <span class="ds-help">仅影响当前浏览器，可同步为全站默认。</span>
             </div>
 
             <div class="ds-field span-2">
               <span class="ds-label">动效</span>
-              <div class="ds-seg" id="motionSeg" role="group" aria-label="动效">
-                <button type="button" data-mode="system">系统</button>
-                <button type="button" data-mode="reduce">精简</button>
-                <button type="button" data-mode="full">完整</button>
+              <div class="t-radio-group t-radio-group--filled" id="motionSeg" role="group" aria-label="动效">
+                <button class="t-radio-button" type="button" data-mode="system">系统</button>
+                <button class="t-radio-button" type="button" data-mode="reduce">精简</button>
+                <button class="t-radio-button" type="button" data-mode="full">完整</button>
               </div>
             </div>
           </div>
 
           <div class="form-actions">
             <span class="hint" id="siteThemeHint" aria-live="polite">全站默认：明亮</span>
-            <button class="ds-btn ds-btn--outline ds-btn--sm" type="button" id="saveSiteThemeBtn">设为全站默认</button>
+            <button class="t-button t-button--variant-outline t-button--theme-default t-size-s" type="button" id="saveSiteThemeBtn">设为全站默认</button>
           </div>
         </section>
 
         <!-- 违禁词审核词库管理 -->
-        <section class="ds-card ds-card--pad0 ds-col-12" data-admin-group="dashboard posts settings" aria-label="违禁词审核词库">
-          <div class="ds-card-head card-pad-head">
-            <div>
-              <h2 class="ds-card-title">违禁词审核词库</h2>
-              <p class="ds-card-sub">支持拦截、转审、脱敏，发帖与评论实时生效。</p>
+        <section class="t-card t-card--bordered ds-col-12" data-admin-group="dashboard posts settings" aria-label="违禁词审核词库">
+          <div class="t-card__header-row card-pad-head">
+            <div class="card-title-group">
+              <h2 class="t-card__title">违禁词审核词库</h2>
+              <span class="t-tag t-tag--default t-tag--light ds-num" id="fwCountBadge">0 条</span>
             </div>
-            <span class="ds-badge ds-num" id="fwCountBadge">0 条</span>
           </div>
 
-          <div style="padding:0 var(--ds-space-5) var(--ds-space-4);display:flex;flex-direction:column;gap:var(--ds-space-3)">
-            <form id="fwAddForm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end" novalidate>
-              <div class="ds-field" style="flex:2;min-width:200px">
-                <label class="ds-label" for="fwWordInput">新增违禁词（支持逗号或换行批量输入）</label>
-                <textarea class="ds-textarea" id="fwWordInput" rows="2" style="min-height:42px;resize:vertical" placeholder="例如：代考, 刷单, 违禁词"></textarea>
+          <div class="fw-panel">
+            <form class="fw-form" id="fwAddForm" novalidate>
+              <div class="ds-field fw-field-word">
+                <label class="ds-label" for="fwWordInput">新增 / 批量导入违禁词</label>
+                <textarea class="t-textarea__inner fw-textarea" id="fwWordInput" rows="2" placeholder="输入违禁词，支持换行或逗号分隔批量导入"></textarea>
               </div>
-              <div class="ds-field" style="min-width:120px">
+              <div class="ds-field fw-field-cat">
                 <label class="ds-label" for="fwCategorySelect">分类</label>
-                <select class="ds-select" id="fwCategorySelect">
+                <select class="t-input t-input--native" id="fwCategorySelect">
                   <option value="general">通用违禁</option>
                   <option value="spam">广告引流</option>
                   <option value="abuse">辱骂攻击</option>
                   <option value="sensitive">敏感内容</option>
                 </select>
               </div>
-              <div class="ds-field" style="min-width:130px">
+              <div class="ds-field fw-field-act">
                 <label class="ds-label" for="fwActionSelect">触发策略</label>
-                <select class="ds-select" id="fwActionSelect">
+                <select class="t-input t-input--native" id="fwActionSelect">
                   <option value="block">直接拦截</option>
                   <option value="review" selected>转人工审核</option>
                   <option value="replace">自动脱敏 ***</option>
                 </select>
               </div>
-              <button class="ds-btn ds-btn--primary" type="submit" id="fwAddBtn">添加违禁词</button>
+              <button class="t-button t-button--variant-base t-button--theme-primary" type="submit" id="fwAddBtn">添加违禁词</button>
             </form>
 
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-radius:var(--ds-radius-md);background:var(--ds-color-surface-soft);border:1px solid var(--ds-color-border)">
-              <input class="ds-input" id="fwTestInput" type="text" style="flex:1;min-width:200px" placeholder="输入测试文本，验证违禁词检测效果…">
-              <button class="ds-btn ds-btn--outline ds-btn--sm" type="button" id="fwTestBtn">检测测试</button>
-              <span id="fwTestResult" style="font-size:var(--ds-text-sm);color:var(--ds-color-text-3)"></span>
+            <div class="fw-test-box">
+              <input class="t-input t-input--native fw-test-input" id="fwTestInput" type="text" placeholder="输入测试文本，实时验证违禁词检测效果…" aria-label="违禁词测试文本">
+              <button class="t-button t-button--variant-outline t-button--theme-default t-size-s" type="button" id="fwTestBtn">检测测试</button>
+              <span class="fw-test-result" id="fwTestResult" aria-live="polite"></span>
             </div>
           </div>
 
@@ -619,7 +988,40 @@
               </thead>
               <tbody id="fwTbody">
                 <tr>
-                  <td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">登录后加载违禁词库</td>
+                  <td colspan="5" class="table-empty-cell">登录后加载违禁词库</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 用户等级、共存称号与封禁管理 -->
+        <section class="t-card t-card--bordered ds-col-12" data-admin-group="users" aria-label="用户与称号管理">
+          <div class="t-card__header-row card-pad-head">
+            <div class="card-title-group">
+              <h2 class="t-card__title">用户、等级与称号管理</h2>
+            </div>
+            <div class="toolbar">
+              <input class="t-input t-input--native toolbar-input" id="userSearchInput" type="search" placeholder="搜索昵称 / 学号…" aria-label="搜索用户昵称或学号">
+              <button class="t-button t-button--variant-outline t-button--theme-default t-size-s" type="button" id="userSearchBtn">查询</button>
+              <button class="t-button t-button--variant-text t-button--theme-default t-size-s" type="button" id="userSearchClearBtn" hidden>重置</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:20%">用户</th>
+                  <th class="col-hide-sm" style="width:14%">学号</th>
+                  <th style="width:20%">当前称号（共存）</th>
+                  <th class="col-hide-sm" style="width:12%">经验 / 签到</th>
+                  <th style="width:16%">调整特殊称号</th>
+                  <th style="width:18%;text-align:right">等级 / 操作</th>
+                </tr>
+              </thead>
+              <tbody id="usersTbody">
+                <tr>
+                  <td colspan="6" class="table-empty-cell">登录后加载用户列表</td>
                 </tr>
               </tbody>
             </table>
@@ -631,10 +1033,53 @@
   </div>
 </div>
 
-<script src="components/auth-modal.js"></script>
+<!-- 详情预览抽屉：查看完整上下文并执行状态流转 -->
+<div class="preview-backdrop" id="previewBackdrop"></div>
+<aside class="preview-drawer" id="previewDrawer" role="dialog" aria-modal="true" aria-labelledby="previewDrawerTitle" aria-hidden="true">
+  <div class="preview-drawer__head">
+    <h2 class="preview-drawer__title" id="previewDrawerTitle">内容审核详情</h2>
+    <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square" type="button" id="previewCloseBtn" aria-label="关闭详情抽屉">
+      <svg viewBox="0 0 24 24" fill="none" class="t-icon" aria-hidden="true">
+        <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M16.95 7.05 12 12m0 0-4.95 4.95M12 12l4.95 4.95M12 12 7.05 7.05"/>
+      </svg>
+    </button>
+  </div>
+  <div class="preview-drawer__body" id="previewDrawerBody"></div>
+  <div class="preview-drawer__foot" id="previewDrawerFoot"></div>
+</aside>
+
+<!-- TDesign 确认与原因输入弹窗 -->
+<dialog class="td-dialog" id="confirmDialog" aria-labelledby="confirmDialogTitle">
+  <div class="td-dialog__head">
+    <h3 class="td-dialog__title" id="confirmDialogTitle">确认操作</h3>
+    <button class="t-button t-button--variant-text t-button--theme-default t-button--shape-square" type="button" id="confirmCloseBtn" aria-label="关闭弹窗">
+      <svg viewBox="0 0 24 24" fill="none" class="t-icon" aria-hidden="true">
+        <path stroke="currentColor" stroke-linecap="square" stroke-width="2" d="M16.95 7.05 12 12m0 0-4.95 4.95M12 12l4.95 4.95M12 12 7.05 7.05"/>
+      </svg>
+    </button>
+  </div>
+  <div class="td-dialog__body">
+    <p id="confirmDialogDesc" style="margin:0"></p>
+    <div class="ds-field" id="confirmInputWrap" hidden>
+      <label class="ds-label" for="confirmDialogInput" id="confirmInputLabel">原因说明（可选）</label>
+      <input class="t-input t-input--native" id="confirmDialogInput" type="text" placeholder="留空则保留原说明">
+    </div>
+  </div>
+  <div class="td-dialog__foot">
+    <button class="t-button t-button--variant-outline t-button--theme-default t-size-s" type="button" id="confirmCancelBtn">取消</button>
+    <button class="t-button t-button--variant-base t-button--theme-primary t-size-s" type="button" id="confirmOkBtn">确定</button>
+  </div>
+</dialog>
+
+<script src="components/auth-modal.js?v=b387b999"></script>
 <script>
   (function () {
     var allQueue = [];
+    var allIpLogs = [];
+    var allIpStats = null;
+    var selectedIds = Object.create(null);
+    var previewItemId = null;
+    var lastPreviewFocus = null;
     var overviewLoaded = false;
     var overviewSeq = 0;
     var currentTableFilter = 'all';
@@ -656,27 +1101,118 @@
       });
     }
 
+    /* TDesign 模态确认弹窗（替代原生 confirm/prompt） */
+    var confirmDialog = document.getElementById('confirmDialog');
+    var confirmResolve = null;
+    function openConfirmDialog(opts) {
+      return new Promise(function (resolve) {
+        if (!confirmDialog || typeof confirmDialog.showModal !== 'function') {
+          if (opts.withInput) {
+            var val = window.prompt(opts.desc || opts.title || '请输入', '');
+            resolve(val === null ? null : { ok: true, value: val.trim() });
+          } else {
+            resolve(window.confirm(opts.desc || opts.title || '确认操作？') ? { ok: true, value: '' } : null);
+          }
+          return;
+        }
+        confirmResolve = resolve;
+        document.getElementById('confirmDialogTitle').textContent = opts.title || '确认操作';
+        document.getElementById('confirmDialogDesc').textContent = opts.desc || '';
+        var inputWrap = document.getElementById('confirmInputWrap');
+        var inputEl = document.getElementById('confirmDialogInput');
+        if (opts.withInput) {
+          inputWrap.hidden = false;
+          document.getElementById('confirmInputLabel').textContent = opts.inputLabel || '原因说明（可选）';
+          inputEl.value = '';
+          inputEl.placeholder = opts.placeholder || '留空则保留原说明';
+        } else {
+          inputWrap.hidden = true;
+          inputEl.value = '';
+        }
+        var okBtn = document.getElementById('confirmOkBtn');
+        okBtn.textContent = opts.okText || '确定';
+        okBtn.className = 't-button t-button--variant-base t-size-s ' + (opts.danger ? 't-button--theme-danger' : 't-button--theme-primary');
+        confirmDialog.showModal();
+        if (opts.withInput) inputEl.focus();
+        else okBtn.focus();
+      });
+    }
+    function closeConfirm(result) {
+      if (confirmDialog && confirmDialog.open) confirmDialog.close();
+      if (confirmResolve) {
+        var r = confirmResolve;
+        confirmResolve = null;
+        r(result);
+      }
+    }
+    document.getElementById('confirmCancelBtn').addEventListener('click', function () { closeConfirm(null); });
+    document.getElementById('confirmCloseBtn').addEventListener('click', function () { closeConfirm(null); });
+    document.getElementById('confirmOkBtn').addEventListener('click', function () {
+      var val = document.getElementById('confirmDialogInput').value.trim();
+      closeConfirm({ ok: true, value: val });
+    });
+    confirmDialog.addEventListener('cancel', function (e) {
+      e.preventDefault();
+      closeConfirm(null);
+    });
+    document.getElementById('confirmDialogInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        closeConfirm({ ok: true, value: e.target.value.trim() });
+      }
+    });
+
     function statusBadge(item) {
-      if (item.isArchived) return '<span class="ds-badge ds-badge--dot">已归档</span>';
-      if (item.status === 'pending') return '<span class="ds-badge ds-badge--brand ds-badge--dot">待审核</span>';
-      if (item.status === 'rejected') return '<span class="ds-badge ds-badge--danger ds-badge--dot">已拦截</span>';
-      return '<span class="ds-badge ds-badge--success ds-badge--dot">正常</span>';
+      if (item.isArchived) return '<span class="t-tag t-tag--default t-tag--light t-tag--dot">已归档</span>';
+      if (item.status === 'pending') return '<span class="t-tag t-tag--warning t-tag--light t-tag--dot">待审核</span>';
+      if (item.status === 'rejected') return '<span class="t-tag t-tag--danger t-tag--light t-tag--dot">已拦截</span>';
+      return '<span class="t-tag t-tag--success t-tag--light t-tag--dot">正常</span>';
+    }
+
+    function updateBatchBar(pageRows) {
+      var bar = document.getElementById('batchActionBar');
+      var selAll = document.getElementById('queueSelectAll');
+      var selText = document.getElementById('batchSelectedText');
+      var canModerate = Boolean(window.Api && window.Api.user && window.Api.hasPermBit(12));
+      var count = Object.keys(selectedIds).length;
+      if (bar) bar.hidden = count === 0;
+      if (selText) selText.textContent = '已选 ' + count + ' 项';
+      if (bar) {
+        bar.querySelectorAll('[data-batch-act]').forEach(function (b) {
+          b.disabled = !canModerate;
+        });
+      }
+      if (selAll) {
+        var rows = Array.isArray(pageRows) ? pageRows : [];
+        var checkedInPage = rows.filter(function (r) { return Boolean(selectedIds[String(r.id)]); }).length;
+        selAll.checked = rows.length > 0 && checkedInPage === rows.length;
+        selAll.indeterminate = checkedInPage > 0 && checkedInPage < rows.length;
+      }
     }
 
     function renderQueueTable() {
       var kw = (document.getElementById('queueSearch').value || '').trim().toLowerCase();
       var bodyWrap = document.getElementById('tableBodyWrap');
       var empty = document.getElementById('tableEmptyState');
+      var resetBtn = document.getElementById('queueFilterResetBtn');
+      var emptyResetBtn = document.getElementById('tableEmptyResetBtn');
+      var hasFilter = Boolean(kw || currentTableFilter !== 'all');
+      if (resetBtn) resetBtn.hidden = !hasFilter;
 
       if (!allQueue.length && !overviewLoaded) {
         bodyWrap.hidden = false;
         empty.hidden = true;
+        updateBatchBar([]);
         return;
       }
 
       var rows = allQueue.filter(function (r) {
         if (currentTableFilter === 'pending' && r.status !== 'pending') return false;
-        if (kw && String(r.title || '').toLowerCase().indexOf(kw) === -1) return false;
+        if (kw) {
+          var hitTitle = String(r.title || '').toLowerCase().indexOf(kw) !== -1;
+          var hitAuthor = String(r.authorName || '').toLowerCase().indexOf(kw) !== -1;
+          if (!hitTitle && !hitAuthor) return false;
+        }
         return true;
       });
 
@@ -685,8 +1221,10 @@
         if (emptyTitle) {
           emptyTitle.textContent = kw ? '无匹配内容' : (currentTableFilter === 'pending' ? '暂无待审内容' : '暂无内容');
         }
+        if (emptyResetBtn) emptyResetBtn.hidden = !hasFilter;
         bodyWrap.hidden = true;
         empty.hidden = false;
+        updateBatchBar([]);
         return;
       }
 
@@ -706,43 +1244,168 @@
       var canModerate = Boolean(window.Api && window.Api.user && window.Api.hasPermBit(12));
       var modDisabledAttr = canModerate ? '' : ' disabled title="需要内容审核权限"';
       document.getElementById('queueTbody').innerHTML = pageRows.map(function (r) {
+        var rowId = String(r.id || '');
+        var isSel = Boolean(selectedIds[rowId]);
+        var safeId = /^[1-9][0-9]{5,23}$/.test(rowId) ? rowId : '';
+        var titleLink = safeId
+          ? '<a href="/post/' + safeId + '" target="_blank" rel="noopener" style="color:inherit">' + esc(r.title) + '</a>'
+          : esc(r.title);
         return (
-          '<tr>' +
-          '  <td class="cell-title">' + (r.isPinned ? '<span class="ds-badge ds-badge--brand" style="margin-right:6px">置顶</span>' : '') + '<a href="/post/' + encodeURIComponent(r.id) + '" target="_blank" rel="noopener" style="color:inherit">' + esc(r.title) + '</a>' + (r.reviewReason ? '<div style="font-size:12px;font-weight:400;color:var(--ds-color-brand-text);margin-top:3px">' + esc(r.reviewReason) + '</div>' : '') + '</td>' +
-          '  <td class="cell-author">' + esc(r.authorName) + '</td>' +
+          '<tr class="' + (isSel ? 'is-selected' : '') + '" data-row-id="' + esc(rowId) + '">' +
+          '  <td class="cell-check"><input class="t-check-native" type="checkbox" data-select-id="' + esc(rowId) + '"' + (isSel ? ' checked' : '') + ' aria-label="选择帖子 ' + esc(r.title) + '"></td>' +
+          '  <td class="cell-title">' + (r.isPinned ? '<span class="t-tag t-tag--primary t-tag--light" style="margin-right:6px">置顶</span>' : '') + titleLink + (r.reviewReason ? '<div class="cell-reason">' + esc(r.reviewReason) + '</div>' : '') + '</td>' +
+          '  <td class="cell-author col-hide-sm">' + esc(r.authorName) + '</td>' +
           '  <td class="cell-status">' + statusBadge(r) + '</td>' +
-          '  <td class="cell-time">' + esc(String(r.updatedAt || '').slice(5, 16).replace('T', ' ')) + '</td>' +
+          '  <td class="cell-time col-hide-sm">' + esc(String(r.updatedAt || '').slice(5, 16).replace('T', ' ')) + '</td>' +
           '  <td class="cell-act">' +
+               '<button class="t-button t-button--variant-text t-button--theme-default t-size-s" type="button" data-preview-id="' + esc(rowId) + '">预览</button>' +
                (r.status !== 'published' || r.isArchived
-                 ? '<button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-mod-id="' + esc(r.id) + '" data-mod-act="approve"' + modDisabledAttr + '>通过</button>'
-                 : '<button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-mod-id="' + esc(r.id) + '" data-mod-act="archive"' + modDisabledAttr + '>归档</button>') +
+                 ? '<button class="t-button t-button--variant-text t-button--theme-default t-size-s" type="button" data-mod-id="' + esc(rowId) + '" data-mod-act="approve"' + modDisabledAttr + '>通过</button>'
+                 : '<button class="t-button t-button--variant-text t-button--theme-default t-size-s" type="button" data-mod-id="' + esc(rowId) + '" data-mod-act="archive"' + modDisabledAttr + '>归档</button>') +
                (r.status !== 'rejected'
-                 ? '<button class="ds-btn ds-btn--ghost ds-btn--sm" style="color:var(--ds-color-danger)" type="button" data-mod-id="' + esc(r.id) + '" data-mod-act="reject"' + modDisabledAttr + '>拦截</button>'
+                 ? '<button class="t-button t-button--variant-text t-button--theme-default t-size-s btn-danger-text" type="button" data-mod-id="' + esc(rowId) + '" data-mod-act="reject"' + modDisabledAttr + '>拦截</button>'
                  : '') +
           '  </td>' +
           '</tr>'
         );
       }).join('');
+      updateBatchBar(pageRows);
+    }
+
+    /* 详情预览抽屉 */
+    var previewDrawer = document.getElementById('previewDrawer');
+    var previewBackdrop = document.getElementById('previewBackdrop');
+    function openPreviewDrawer(id, triggerEl) {
+      var item = allQueue.find(function (r) { return String(r.id) === String(id); });
+      if (!item) return;
+      previewItemId = String(item.id);
+      lastPreviewFocus = triggerEl || document.activeElement;
+      var safeId = /^[1-9][0-9]{5,23}$/.test(previewItemId) ? previewItemId : '';
+      var canModerate = Boolean(window.Api && window.Api.user && window.Api.hasPermBit(12));
+      var modDisabledAttr = canModerate ? '' : ' disabled title="需要内容审核权限"';
+
+      document.getElementById('previewDrawerBody').innerHTML =
+        '<div class="preview-post-title">' +
+          (item.isPinned ? '<span class="t-tag t-tag--primary t-tag--light" style="margin-right:8px;vertical-align:middle">置顶</span>' : '') +
+          esc(item.title) +
+        '</div>' +
+        '<div class="preview-meta">' +
+          '<div><div class="preview-meta__label">发布者</div><div class="preview-meta__val">' + esc(item.authorName || '匿名') + '</div></div>' +
+          '<div><div class="preview-meta__label">当前状态</div><div class="preview-meta__val">' + statusBadge(item) + '</div></div>' +
+          '<div><div class="preview-meta__label">更新时间</div><div class="preview-meta__val">' + esc(String(item.updatedAt || '').slice(0, 16).replace('T', ' ')) + '</div></div>' +
+          '<div><div class="preview-meta__label">帖子 ID</div><div class="preview-meta__val">' + esc(previewItemId) + '</div></div>' +
+        '</div>' +
+        (item.reviewReason ? '<div class="preview-reason-box"><strong>审核备注：</strong>' + esc(item.reviewReason) + '</div>' : '') +
+        (safeId ? '<div><a class="t-button t-button--variant-outline t-button--theme-default t-size-s" href="/post/' + safeId + '" target="_blank" rel="noopener">在新标签页查看完整原帖</a></div>' : '');
+
+      document.getElementById('previewDrawerFoot').innerHTML =
+        '<div style="display:flex;gap:var(--td-size-4);flex-wrap:wrap">' +
+          (item.status !== 'published' || item.isArchived
+            ? '<button class="t-button t-button--variant-base t-button--theme-primary t-size-s" type="button" data-drawer-act="approve"' + modDisabledAttr + '>审核通过</button>'
+            : '<button class="t-button t-button--variant-outline t-button--theme-default t-size-s" type="button" data-drawer-act="archive"' + modDisabledAttr + '>归档帖子</button>') +
+          (item.status !== 'rejected'
+            ? '<button class="t-button t-button--variant-outline t-button--theme-danger t-size-s" type="button" data-drawer-act="reject"' + modDisabledAttr + '>拦截帖子</button>'
+            : '') +
+        '</div>' +
+        '<button class="t-button t-button--variant-text t-button--theme-default t-size-s" type="button" id="previewFootCloseBtn">关闭</button>';
+
+      previewDrawer.classList.add('show');
+      previewBackdrop.classList.add('show');
+      previewDrawer.setAttribute('aria-hidden', 'false');
+      document.getElementById('previewCloseBtn').focus();
+    }
+    function closePreviewDrawer() {
+      if (!previewDrawer.classList.contains('show')) return;
+      previewDrawer.classList.remove('show');
+      previewBackdrop.classList.remove('show');
+      previewDrawer.setAttribute('aria-hidden', 'true');
+      previewItemId = null;
+      if (lastPreviewFocus && typeof lastPreviewFocus.focus === 'function') lastPreviewFocus.focus();
+    }
+    document.getElementById('previewCloseBtn').addEventListener('click', closePreviewDrawer);
+    previewBackdrop.addEventListener('click', closePreviewDrawer);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && previewDrawer.classList.contains('show')) closePreviewDrawer();
+    });
+    document.getElementById('previewDrawerFoot').addEventListener('click', async function (e) {
+      if (e.target.closest('#previewFootCloseBtn')) { closePreviewDrawer(); return; }
+      var actBtn = e.target.closest('[data-drawer-act]');
+      if (!actBtn || actBtn.disabled || !previewItemId) return;
+      var act = actBtn.getAttribute('data-drawer-act');
+      var ok = await executeModeration(previewItemId, act, actBtn);
+      if (ok) closePreviewDrawer();
+    });
+
+    async function executeModeration(id, act, triggerBtn) {
+      var rejectReason = '';
+      if (act === 'reject') {
+        var resPrompt = await openConfirmDialog({
+          title: '拦截帖子',
+          desc: '确定拦截该帖子？可输入拦截原因（留空则保留原说明）。',
+          withInput: true,
+          inputLabel: '拦截原因（可选）',
+          placeholder: '例如：包含广告引流或违规内容',
+          okText: '确认拦截',
+          danger: true
+        });
+        if (!resPrompt) return false;
+        rejectReason = resPrompt.value;
+      } else if (act === 'archive') {
+        var resArch = await openConfirmDialog({
+          title: '归档帖子',
+          desc: '确定归档该帖子？归档后将停止公开互动。',
+          okText: '确认归档'
+        });
+        if (!resArch) return false;
+      }
+      if (triggerBtn) triggerBtn.disabled = true;
+      try {
+        await window.Api.post('/api/admin/post-status', {
+          id: id,
+          action: act,
+          reason: rejectReason || undefined
+        });
+        if (window.Toast) window.Toast.show(act === 'approve' ? '已审核通过' : (act === 'archive' ? '已归档' : '已拦截'));
+        delete selectedIds[String(id)];
+        await loadAdminOverview();
+        return true;
+      } catch (err) {
+        if (triggerBtn) triggerBtn.disabled = false;
+        if (err && err.status === 401) {
+          window.AuthModal.open('login', triggerBtn);
+        } else if (window.Toast) {
+          window.Toast.show((err && err.message) || '审核操作失败', 'error');
+        }
+        return false;
+      }
     }
 
     function renderIpLogs(items, stats) {
+      allIpLogs = Array.isArray(items) ? items : [];
+      allIpStats = stats || null;
       var badge = document.getElementById('ipCountBadge');
       var tbody = document.getElementById('ipLogsTbody');
-      var list = Array.isArray(items) ? items : [];
-      var uniqueIps = (stats && typeof stats.uniqueIps === 'number') ? stats.uniqueIps : list.length;
-      var totalHits = (stats && typeof stats.totalHits === 'number') ? stats.totalHits : 0;
+      var kw = (document.getElementById('ipSearchInput') ? document.getElementById('ipSearchInput').value : '').trim().toLowerCase();
+      var list = kw
+        ? allIpLogs.filter(function (r) {
+            return String(r.ip || '').toLowerCase().indexOf(kw) !== -1 ||
+                   String(r.lastPath || '').toLowerCase().indexOf(kw) !== -1;
+          })
+        : allIpLogs;
+      var uniqueIps = (allIpStats && typeof allIpStats.uniqueIps === 'number') ? allIpStats.uniqueIps : allIpLogs.length;
+      var totalHits = (allIpStats && typeof allIpStats.totalHits === 'number') ? allIpStats.totalHits : 0;
       if (badge) {
         badge.textContent = uniqueIps + ' 个 IP' + (totalHits ? ' · ' + totalHits + ' 次请求' : '');
       }
       if (!tbody) return;
       if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">暂无 IP 访问记录</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="table-empty-cell">' + (kw ? '无匹配的 IP 访问记录' : '暂无 IP 访问记录') + '</td></tr>';
         return;
       }
       tbody.innerHTML = list.map(function (r) {
         var blockedHtml = r.blockedCount > 0
-          ? '<span class="ds-badge ds-badge--danger ds-num">' + esc(r.blockedCount) + ' 次</span>'
-          : '<span class="ds-badge ds-num">0</span>';
+          ? '<span class="t-tag t-tag--danger t-tag--light ds-num">' + esc(r.blockedCount) + ' 次</span>'
+          : '<span class="t-tag t-tag--default t-tag--light ds-num">0</span>';
         var firstTime = String(r.firstSeenAt || '').slice(5, 16).replace('T', ' ');
         var lastTime = String(r.lastSeenAt || '').slice(5, 16).replace('T', ' ');
         return (
@@ -750,15 +1413,28 @@
           '  <td class="ds-num" style="font-weight:600">' + esc(r.ip) + '</td>' +
           '  <td class="ds-num">' + esc(r.hitCount) + '</td>' +
           '  <td>' + blockedHtml + '</td>' +
-          '  <td class="ds-num" style="font-size:12px;color:var(--ds-color-text-2)">' + esc(r.lastMethod || 'GET') + ' ' + esc(r.lastPath || '/') + '</td>' +
-          '  <td class="ds-num" style="font-size:12px;color:var(--ds-color-text-3)">' + esc(firstTime) + ' ~ ' + esc(lastTime) + '</td>' +
+          '  <td class="cell-mono">' + esc(r.lastMethod || 'GET') + ' ' + esc(r.lastPath || '/') + '</td>' +
+          '  <td class="cell-mono col-hide-sm">' + esc(firstTime) + ' ~ ' + esc(lastTime) + '</td>' +
           '</tr>'
         );
       }).join('');
     }
 
+    function updatePosterCount() {
+      var badgeEl = document.getElementById('posterCountBadge');
+      var slidesEl = document.getElementById('posterSlides');
+      if (!badgeEl || !slidesEl) return;
+      var count = slidesEl.value.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).length;
+      badgeEl.textContent = count + ' 张海报';
+    }
+    var posterSlidesEl = document.getElementById('posterSlides');
+    if (posterSlidesEl) posterSlidesEl.addEventListener('input', updatePosterCount);
+
     function resetAdminView() {
       allQueue = [];
+      allIpLogs = [];
+      allIpStats = null;
+      selectedIds = Object.create(null);
       overviewLoaded = false;
       liveTrends = null;
       currentPage = 1;
@@ -767,9 +1443,9 @@
       document.getElementById('kpiPending').textContent = '—';
       document.getElementById('kpiSessions').textContent = '—';
       document.getElementById('adminFeed').innerHTML =
-        '<p style="padding:20px 0;font-size:var(--ds-text-sm);color:var(--ds-color-text-3);text-align:center">登录后查看站务操作记录</p>';
+        '<p class="empty-inline">登录后查看站务操作记录</p>';
       document.getElementById('queueTbody').innerHTML =
-        '<tr><td colspan="5" style="text-align:center;padding:28px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">登录后加载内容队列</td></tr>';
+        '<tr><td colspan="6" class="table-empty-cell">登录后加载内容队列</td></tr>';
       document.getElementById('queueCountText').textContent = '共 — 条';
       document.getElementById('pagerText').textContent = '1 / 1';
       document.getElementById('prevPageBtn').disabled = true;
@@ -779,51 +1455,117 @@
       document.getElementById('saveHint').textContent = '';
       document.getElementById('fwCountBadge').textContent = '0 条';
       document.getElementById('fwTbody').innerHTML =
-        '<tr><td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">登录后加载违禁词库</td></tr>';
+        '<tr><td colspan="5" class="table-empty-cell">登录后加载违禁词库</td></tr>';
       document.getElementById('ipCountBadge').textContent = '0 个 IP';
       document.getElementById('ipLogsTbody').innerHTML =
-        '<tr><td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">登录后加载 IP 访问日志</td></tr>';
+        '<tr><td colspan="5" class="table-empty-cell">登录后加载 IP 访问日志</td></tr>';
+      updateBatchBar([]);
       renderTrendChart(currentRange);
     }
 
-    async function loadAdminOverview() {
-      var banner = document.getElementById('adminAuthBanner');
-      var bannerText = document.getElementById('adminAuthBannerText');
-      if (!window.Api || !window.Api.isOnline) {
-        banner.hidden = true;
-        return;
-      }
+    var lastAuthUserId = undefined;
 
-      /* 同步站点配置表单 */
-      var cfg = window.Api.config;
+    function syncPermissionControls() {
+      var api = window.Api;
+      var loggedIn = Boolean(api && api.isOnline && api.user);
+      var canAccessAdmin = Boolean(loggedIn && api.hasPermBit(24));
+      var canManageCfg = Boolean(loggedIn && api.hasPermBit(28));
+      var canModerate = Boolean(loggedIn && api.hasPermBit(12));
+      var canManageUsers = Boolean(loggedIn && api.hasPermBit(20));
+
+      document.querySelectorAll('[data-auth-open="password"]').forEach(function (el) {
+        el.hidden = !loggedIn;
+      });
+
+      var settingsForm = document.getElementById('settingsForm');
+      if (settingsForm) {
+        settingsForm.querySelectorAll('input, select, textarea, button').forEach(function (el) {
+          el.disabled = !canManageCfg;
+        });
+      }
+      var saveBtnEl = document.getElementById('saveBtn');
+      if (saveBtnEl) saveBtnEl.disabled = !canManageCfg;
+      var saveSiteThemeBtnEl = document.getElementById('saveSiteThemeBtn');
+      if (saveSiteThemeBtnEl) saveSiteThemeBtnEl.disabled = !canManageCfg;
+
+      ['fwWordInput', 'fwCategorySelect', 'fwActionSelect', 'fwAddBtn', 'fwTestInput', 'fwTestBtn'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.disabled = !canModerate;
+      });
+
+      ['userSearchInput', 'userSearchBtn', 'userSearchClearBtn'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.disabled = !canManageUsers;
+      });
+
+      ['feedRefreshBtn', 'ipRefreshBtn', 'ipSearchInput'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.disabled = !canAccessAdmin;
+      });
+    }
+
+    function syncConfigFormFromBootstrap() {
+      var cfg = window.Api && window.Api.config;
       if (cfg) {
-        document.getElementById('siteName').value = cfg.siteName || '西街口';
+        var currentSiteName = cfg.siteName || '三初校园墙';
+        document.title = '三初表白墙 · 管理后台';
+        document.getElementById('siteName').value = currentSiteName;
         document.getElementById('perPage').value = String(cfg.perPage || 20);
         document.getElementById('intro').value = cfg.siteIntro || '';
         document.getElementById('anon').checked = cfg.allowAnonymous !== false;
+        document.getElementById('posterEnabled').checked = cfg.posterEnabled !== false;
+        document.getElementById('posterSlides').value = Array.isArray(cfg.posterSlides)
+          ? cfg.posterSlides.map(function (s) { return s.link ? (s.url + ' | ' + s.link) : s.url; }).join('\n')
+          : '';
+        updatePosterCount();
         selectedWall = cfg.loginWall || 'none';
         document.querySelectorAll('#wallSeg button').forEach(function (b) {
           b.setAttribute('aria-pressed', b.getAttribute('data-wall') === selectedWall ? 'true' : 'false');
         });
         document.getElementById('siteThemeHint').textContent = '全站默认：' + (cfg.siteTheme === 'dark' ? '深色' : '明亮');
       }
+      syncPermissionControls();
+    }
 
-      var canManageCfg = Boolean(window.Api.user && window.Api.hasPermBit(28));
-      document.getElementById('saveBtn').disabled = !canManageCfg;
-      document.getElementById('saveSiteThemeBtn').disabled = !canManageCfg;
+    async function loadAdminOverview() {
+      var banner = document.getElementById('adminAuthBanner');
+      var bannerText = document.getElementById('adminAuthBannerText');
+      var bannerLoginBtn = banner ? banner.querySelector('[data-auth-open="login"]') : null;
+      syncConfigFormFromBootstrap();
 
-      if (!window.Api.user || !window.Api.hasPermBit(24)) {
+      if (!window.Api || !window.Api.isOnline) {
         resetAdminView();
-        if (bannerText) {
-          const showDemoHint = isLocalDev && window.Api.demoMode === true;
-          bannerText.textContent = !window.Api.user
-            ? (showDemoHint ? '演示账号：20240001 / admin123456' : '请使用管理员账号登录站务后台')
-            : '当前账号无站务后台访问权限，请切换管理员账号';
-        }
-        banner.hidden = false;
+        syncPermissionControls();
+        if (bannerText) bannerText.textContent = '当前处于离线模式或后端未连接，无法加载站务数据';
+        if (bannerLoginBtn) bannerLoginBtn.hidden = true;
+        if (banner) banner.hidden = false;
         return;
       }
-      banner.hidden = true;
+
+      if (!window.Api.user) {
+        resetAdminView();
+        syncPermissionControls();
+        if (bannerText) {
+          bannerText.textContent = isLocalDev
+            ? '演示账号：20240001 / admin123456'
+            : '请登录管理员账号以查看站务数据并执行审核操作';
+        }
+        if (bannerLoginBtn) bannerLoginBtn.hidden = false;
+        if (banner) banner.hidden = false;
+        return;
+      }
+
+      if (!window.Api.hasPermBit(24)) {
+        resetAdminView();
+        syncPermissionControls();
+        if (bannerText) bannerText.textContent = '无权限：当前账号没有后台管理权限（需要 ACCESS_ADMIN 权限）';
+        if (bannerLoginBtn) bannerLoginBtn.hidden = true;
+        if (banner) banner.hidden = false;
+        return;
+      }
+
+      if (banner) banner.hidden = true;
+      var canManageCfg = Boolean(window.Api.user && window.Api.hasPermBit(28));
 
       var seq = ++overviewSeq;
       try {
@@ -850,10 +1592,17 @@
           }).join('');
         } else {
           document.getElementById('adminFeed').innerHTML =
-            '<p style="padding:20px 0;font-size:var(--ds-text-sm);color:var(--ds-color-text-3);text-align:center">暂无操作记录</p>';
+            '<p class="empty-inline">暂无操作记录</p>';
         }
 
         allQueue = d.queue || [];
+        var queueIdSet = Object.create(null);
+        for (var qi = 0; qi < allQueue.length; qi++) {
+          queueIdSet[String(allQueue[qi].id)] = true;
+        }
+        Object.keys(selectedIds).forEach(function (sid) {
+          if (!queueIdSet[sid]) delete selectedIds[sid];
+        });
         overviewLoaded = true;
         if (d.trends) {
           liveTrends = d.trends;
@@ -867,7 +1616,7 @@
         } else if (saveHintEl.textContent === '当前账号仅可查看配置（需超级管理员保存）') {
           saveHintEl.textContent = '';
         }
-        loadForbiddenWords();
+        await loadForbiddenWords();
       } catch (e) {
         if (seq !== overviewSeq) return;
         resetAdminView();
@@ -880,41 +1629,110 @@
       }
     }
 
-    /* 审核按钮点击（防连点 + 不可逆操作确认） */
-    document.getElementById('queueTbody').addEventListener('click', async function (e) {
-      var btn = e.target.closest('[data-mod-id]');
+    /* 表格行操作：勾选 / 预览 / 审核 */
+    document.getElementById('queueTbody').addEventListener('change', function (e) {
+      var chk = e.target.closest('[data-select-id]');
+      if (!chk) return;
+      var id = chk.getAttribute('data-select-id');
+      if (chk.checked) selectedIds[id] = true;
+      else delete selectedIds[id];
+      renderQueueTable();
+    });
+
+    document.getElementById('queueSelectAll').addEventListener('change', function (e) {
+      var checked = e.target.checked;
+      document.querySelectorAll('#queueTbody [data-select-id]').forEach(function (chk) {
+        var id = chk.getAttribute('data-select-id');
+        if (checked) selectedIds[id] = true;
+        else delete selectedIds[id];
+      });
+      renderQueueTable();
+    });
+
+    document.getElementById('batchClearBtn').addEventListener('click', function () {
+      selectedIds = Object.create(null);
+      renderQueueTable();
+    });
+
+    document.getElementById('batchActionBar').addEventListener('click', async function (e) {
+      var btn = e.target.closest('[data-batch-act]');
       if (!btn || btn.disabled) return;
-      var act = btn.getAttribute('data-mod-act');
-      var rejectReason = '';
-      if (act === 'reject') {
-        var inputReason = window.prompt('确定拦截该帖子？可输入拦截原因（留空则保留原说明）：', '');
-        if (inputReason === null) return;
-        rejectReason = inputReason.trim();
-      }
-      if (act === 'archive' && !window.confirm('确定归档该帖子？归档后将停止公开互动。')) return;
+      var act = btn.getAttribute('data-batch-act');
+      var ids = Object.keys(selectedIds);
+      if (!ids.length) return;
+      var actLabel = act === 'approve' ? '批量通过' : (act === 'archive' ? '批量归档' : '批量拦截');
+      var resDlg = await openConfirmDialog({
+        title: actLabel + '（' + ids.length + ' 项）',
+        desc: '确定对选中的 ' + ids.length + ' 条内容执行「' + actLabel + '」操作吗？',
+        withInput: act === 'reject',
+        inputLabel: '统一拦截原因（可选）',
+        okText: '确认执行',
+        danger: act === 'reject'
+      });
+      if (!resDlg) return;
       btn.disabled = true;
-      try {
-        await window.Api.post('/api/admin/post-status', {
-          id: btn.getAttribute('data-mod-id'),
-          action: act,
-          reason: rejectReason || undefined
-        });
-        if (window.Toast) window.Toast.show(act === 'approve' ? '已审核通过' : (act === 'archive' ? '已归档' : '已拦截'));
-        loadAdminOverview();
-      } catch (err) {
-        btn.disabled = false;
-        if (err && err.status === 401) {
-          window.AuthModal.open('login', btn);
-        } else if (window.Toast) {
-          window.Toast.show((err && err.message) || '审核操作失败', 'error');
+      var okCount = 0;
+      var lastErrMsg = '';
+      for (var i = 0; i < ids.length; i++) {
+        try {
+          await window.Api.post('/api/admin/post-status', {
+            id: ids[i],
+            action: act,
+            reason: resDlg.value || undefined
+          });
+          delete selectedIds[ids[i]];
+          okCount += 1;
+        } catch (err) {
+          if (err && err.message) lastErrMsg = err.message;
+          if (err && err.status === 401) {
+            if (window.AuthModal) window.AuthModal.open('login', btn);
+            break;
+          }
         }
       }
+      btn.disabled = false;
+      if (window.Toast) {
+        if (okCount < ids.length) {
+          window.Toast.show(
+            '已完成 ' + okCount + ' / ' + ids.length + ' 项操作，' + (ids.length - okCount) + ' 项失败' + (lastErrMsg ? '：' + lastErrMsg : ''),
+            'error'
+          );
+        } else {
+          window.Toast.show('已完成 ' + okCount + ' / ' + ids.length + ' 项操作');
+        }
+      }
+      await loadAdminOverview();
+    });
+
+    document.getElementById('queueTbody').addEventListener('click', function (e) {
+      var previewBtn = e.target.closest('[data-preview-id]');
+      if (previewBtn) {
+        openPreviewDrawer(previewBtn.getAttribute('data-preview-id'), previewBtn);
+        return;
+      }
+      var btn = e.target.closest('[data-mod-id]');
+      if (!btn || btn.disabled) return;
+      executeModeration(btn.getAttribute('data-mod-id'), btn.getAttribute('data-mod-act'), btn);
     });
 
     document.getElementById('queueSearch').addEventListener('input', function () {
+      selectedIds = Object.create(null);
       currentPage = 1;
       renderQueueTable();
     });
+
+    function resetQueueFilters() {
+      document.getElementById('queueSearch').value = '';
+      selectedIds = Object.create(null);
+      currentTableFilter = 'all';
+      currentPage = 1;
+      document.querySelectorAll('#tableFilterSeg button').forEach(function (b) {
+        b.setAttribute('aria-pressed', b.getAttribute('data-filter') === 'all' ? 'true' : 'false');
+      });
+      renderQueueTable();
+    }
+    document.getElementById('queueFilterResetBtn').addEventListener('click', resetQueueFilters);
+    document.getElementById('tableEmptyResetBtn').addEventListener('click', resetQueueFilters);
 
     document.getElementById('prevPageBtn').addEventListener('click', function () {
       if (currentPage > 1) { currentPage -= 1; renderQueueTable(); }
@@ -923,6 +1741,13 @@
       currentPage += 1;
       renderQueueTable();
     });
+
+    var ipSearchInput = document.getElementById('ipSearchInput');
+    if (ipSearchInput) {
+      ipSearchInput.addEventListener('input', function () {
+        renderIpLogs(allIpLogs, allIpStats);
+      });
+    }
 
     document.getElementById('ipRefreshBtn').addEventListener('click', async function () {
       var btn = document.getElementById('ipRefreshBtn');
@@ -933,15 +1758,20 @@
         var d = res.data || {};
         renderIpLogs(d.items || [], d.stats || null);
       } catch (err) {
-        if (window.Toast) window.Toast.show((err && err.message) || '刷新 IP 日志失败', 'error');
+        if (err && err.status === 401 && window.AuthModal) {
+          window.AuthModal.open('login', btn);
+        } else if (window.Toast) {
+          window.Toast.show((err && err.message) || '刷新 IP 日志失败', 'error');
+        }
       } finally {
-        btn.disabled = false;
+        btn.disabled = !(window.Api && window.Api.user && window.Api.hasPermBit(24));
       }
     });
 
     document.getElementById('tableFilterSeg').addEventListener('click', function (e) {
       var btn = e.target.closest('button[data-filter]');
       if (!btn) return;
+      selectedIds = Object.create(null);
       currentTableFilter = btn.getAttribute('data-filter');
       currentPage = 1;
       document.querySelectorAll('#tableFilterSeg button').forEach(function (b) {
@@ -960,7 +1790,7 @@
       });
     });
 
-    /* 保存全站配置（同时拦截表单回车提交，避免原生刷新丢状态） */
+    /* 保存全站配置 */
     var saveBtn = document.getElementById('saveBtn');
     async function saveConfig() {
       if (!window.Api || !window.Api.user) { window.AuthModal.open('login', saveBtn); return; }
@@ -982,7 +1812,14 @@
           perPage: Number(document.getElementById('perPage').value),
           loginWall: selectedWall,
           siteIntro: document.getElementById('intro').value.trim(),
-          allowAnonymous: document.getElementById('anon').checked
+          allowAnonymous: document.getElementById('anon').checked,
+          posterEnabled: document.getElementById('posterEnabled').checked,
+          posterSlides: document.getElementById('posterSlides').value.split(/\r?\n/).map(function (line) {
+            var parts = line.split('|');
+            var url = (parts[0] || '').trim();
+            var link = (parts[1] || '').trim();
+            return url ? { url: url, link: link } : null;
+          }).filter(Boolean)
         });
         document.getElementById('saveHint').textContent = '已保存';
         if (window.Toast) window.Toast.show('站点设置已保存');
@@ -1000,7 +1837,7 @@
       saveConfig();
     });
 
-    /* 将当前主题存为全站默认（docs/theme.md） */
+    /* 将当前主题存为全站默认 */
     var saveSiteThemeBtn = document.getElementById('saveSiteThemeBtn');
     saveSiteThemeBtn.addEventListener('click', async function (e) {
       if (!window.Api || !window.Api.user) { window.AuthModal.open('login', e.currentTarget); return; }
@@ -1023,9 +1860,9 @@
     /* 违禁词库管理 */
     var FW_CAT_MAP = { general: '通用违禁', spam: '广告引流', abuse: '辱骂攻击', sensitive: '敏感内容' };
     var FW_ACT_MAP = {
-      block: { text: '直接拦截', cls: 'ds-badge--danger' },
-      review: { text: '转人工审核', cls: 'ds-badge--brand' },
-      replace: { text: '自动脱敏 ***', cls: '' }
+      block: { text: '直接拦截', cls: 't-tag--danger t-tag--light' },
+      review: { text: '转人工审核', cls: 't-tag--primary t-tag--light' },
+      replace: { text: '自动脱敏 ***', cls: 't-tag--default t-tag--light' }
     };
 
     async function loadForbiddenWords() {
@@ -1041,7 +1878,7 @@
         var items = (res.data && res.data.items) || [];
         if (badge) badge.textContent = items.length + ' 条';
         if (!items.length) {
-          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px 16px;color:var(--ds-color-text-3);font-size:var(--ds-text-sm)">暂无违禁词，可在上方添加</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="5" class="table-empty-cell">暂无违禁词，可在上方批量添加</td></tr>';
           return;
         }
         tbody.innerHTML = items.map(function (fw) {
@@ -1049,18 +1886,18 @@
           return (
             '<tr>' +
             '  <td style="font-weight:600">' + esc(fw.word) + '</td>' +
-            '  <td><span class="ds-badge">' + esc(FW_CAT_MAP[fw.category] || fw.category) + '</span></td>' +
-            '  <td><span class="ds-badge ' + actMeta.cls + '">' + esc(actMeta.text) + '</span></td>' +
-            '  <td><span class="ds-badge ' + (fw.isEnabled ? 'ds-badge--success' : '') + ' ds-badge--dot">' + (fw.isEnabled ? '已启用' : '已停用') + '</span></td>' +
+            '  <td><span class="t-tag t-tag--default t-tag--light">' + esc(FW_CAT_MAP[fw.category] || fw.category) + '</span></td>' +
+            '  <td><span class="t-tag ' + actMeta.cls + '">' + esc(actMeta.text) + '</span></td>' +
+            '  <td><span class="t-tag t-tag--dot ' + (fw.isEnabled ? 't-tag--success t-tag--light' : 't-tag--default t-tag--light') + '">' + (fw.isEnabled ? '已启用' : '已停用') + '</span></td>' +
             '  <td style="text-align:right;white-space:nowrap">' +
-            '    <button class="ds-btn ds-btn--ghost ds-btn--sm" type="button" data-fw-toggle="' + esc(fw.id) + '" data-fw-enabled="' + (fw.isEnabled ? '1' : '0') + '"' + fwDisabledAttr + '>' + (fw.isEnabled ? '停用' : '启用') + '</button>' +
-            '    <button class="ds-btn ds-btn--ghost ds-btn--sm" style="color:var(--ds-color-danger)" type="button" data-fw-del="' + esc(fw.id) + '"' + fwDisabledAttr + '>删除</button>' +
+            '    <button class="t-button t-button--variant-text t-button--theme-default t-size-s" type="button" data-fw-toggle="' + esc(fw.id) + '" data-fw-enabled="' + (fw.isEnabled ? '1' : '0') + '"' + fwDisabledAttr + '>' + (fw.isEnabled ? '停用' : '启用') + '</button>' +
+            '    <button class="t-button t-button--variant-text t-button--theme-default t-size-s btn-danger-text" type="button" data-fw-del="' + esc(fw.id) + '"' + fwDisabledAttr + '>删除</button>' +
             '  </td>' +
             '</tr>'
           );
         }).join('');
       } catch (err) {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--ds-color-danger);font-size:var(--ds-text-sm)">' + esc((err && err.message) || '加载违禁词失败') + '</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="5" class="table-empty-cell table-empty-cell--error">' + esc((err && err.message) || '加载违禁词失败') + '</td></tr>';
       }
     }
 
@@ -1080,7 +1917,7 @@
         });
         input.value = '';
         if (window.Toast) window.Toast.show('违禁词已添加');
-        loadForbiddenWords();
+        await loadForbiddenWords();
       } catch (err) {
         if (err && err.status === 401 && window.AuthModal) {
           window.AuthModal.open('login', btn);
@@ -1101,7 +1938,7 @@
             id: toggleBtn.getAttribute('data-fw-toggle'),
             isEnabled: toggleBtn.getAttribute('data-fw-enabled') !== '1'
           });
-          loadForbiddenWords();
+          await loadForbiddenWords();
         } catch (err) {
           if (err && err.status === 401 && window.AuthModal) {
             window.AuthModal.open('login', toggleBtn);
@@ -1114,12 +1951,18 @@
       }
       var delBtn = e.target.closest('[data-fw-del]');
       if (delBtn && !delBtn.disabled) {
-        if (!window.confirm('确定删除该违禁词？')) return;
+        var resDel = await openConfirmDialog({
+          title: '删除违禁词',
+          desc: '确定从审核词库中删除该违禁词吗？',
+          okText: '确认删除',
+          danger: true
+        });
+        if (!resDel) return;
         delBtn.disabled = true;
         try {
           await window.Api.delete('/api/admin/forbidden-words?id=' + encodeURIComponent(delBtn.getAttribute('data-fw-del')));
           if (window.Toast) window.Toast.show('已删除违禁词');
-          loadForbiddenWords();
+          await loadForbiddenWords();
         } catch (err) {
           if (err && err.status === 401 && window.AuthModal) {
             window.AuthModal.open('login', delBtn);
@@ -1132,9 +1975,12 @@
     });
 
     document.getElementById('fwTestBtn').addEventListener('click', async function () {
+      var btn = document.getElementById('fwTestBtn');
       var text = document.getElementById('fwTestInput').value;
       var out = document.getElementById('fwTestResult');
       if (!text.trim()) { out.textContent = '请输入待检测文本'; return; }
+      if (btn.disabled) return;
+      btn.disabled = true;
       try {
         var res = await window.Api.post('/api/admin/forbidden-words/test', { content: text });
         var d = res.data || {};
@@ -1147,8 +1993,13 @@
           out.textContent = '触发策略：' + actText + '（' + (d.words || []).join('、') + '）';
         }
       } catch (err) {
+        if (err && err.status === 401 && window.AuthModal) {
+          window.AuthModal.open('login', btn);
+        }
         out.style.color = 'var(--ds-color-danger)';
         out.textContent = (err && err.message) || '检测失败';
+      } finally {
+        btn.disabled = !(window.Api && window.Api.user && window.Api.hasPermBit(12));
       }
     });
 
@@ -1246,11 +2097,192 @@
       window.Prefs.setMotion(btn.dataset.mode);
     });
 
+    function renderAdminUserTitles(u) {
+      var html = '';
+      var lv = Math.max(1, Math.min(6, Number(u.level || 1)));
+      html += '<span class="ds-lv ds-lv--' + lv + '">LV' + lv + '</span>';
+      if (u.specialTitle === 'Ownner' || u.specialTitle === 'Admin') {
+        var sp = u.specialTitle;
+        var cls = sp === 'Ownner' ? 't-tag--ownner' : 't-tag--admin';
+        html += ' <span class="t-tag t-tag--light ' + cls + '">' + esc(sp) + '</span>';
+      }
+      return html;
+    }
+
+    async function loadAdminUsers(q) {
+      var tbody = document.getElementById('usersTbody');
+      var clearBtn = document.getElementById('userSearchClearBtn');
+      if (clearBtn) clearBtn.hidden = !q;
+      if (!tbody) return;
+      if (!window.Api || !window.Api.user || !window.Api.hasPermBit(20)) {
+        tbody.innerHTML = '<tr><td colspan="6" class="table-empty-cell">需要用户管理权限</td></tr>';
+        return;
+      }
+      try {
+        var qs = q ? ('?q=' + encodeURIComponent(q)) : '';
+        var res = await window.Api.get('/api/admin/users' + qs);
+        var items = (res.data && res.data.items) || [];
+        if (!items.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="table-empty-cell">暂无匹配用户</td></tr>';
+          return;
+        }
+        var myUid = (window.Api && window.Api.user && window.Api.user.id) || '';
+        var isSuperAdmin = Boolean(window.Api && window.Api.user && window.Api.user.role === 'super_admin');
+        tbody.innerHTML = items.map(function (u) {
+          var spVal = u.specialTitle || '';
+          var bannedTag = u.isBanned ? ' <span class="t-tag t-tag--danger t-tag--light">已封禁</span>' : '';
+          var isTargetAdmin = u.role === 'admin' || u.role === 'super_admin';
+          var canToggleBan = u.id !== myUid && (isSuperAdmin || u.role === 'user');
+          var canEditSpecial = isSuperAdmin;
+          var canEditRow = isSuperAdmin || !isTargetAdmin;
+          var banBtnAttr = canToggleBan ? '' : ' disabled title="不可封禁自己或同级/上级管理员"';
+          var titleSelAttr = canEditSpecial ? '' : ' disabled title="仅超级管理员可调整特殊称号"';
+          var levelSelAttr = canEditRow ? '' : ' disabled title="仅超级管理员可调整管理员等级"';
+          var saveBtnAttr = canEditRow ? '' : ' disabled title="仅超级管理员可修改管理员账号"';
+          var banBtnCls = u.isBanned ? 'btn-success-text' : 'btn-danger-text';
+          var nameRoleCls = (u.specialTitle === 'Ownner' || u.role === 'super_admin')
+            ? ' ds-name--ownner'
+            : ((u.specialTitle === 'Admin' || u.role === 'admin') ? ' ds-name--admin' : '');
+          return (
+            '<tr data-user-id="' + esc(u.id) + '" data-orig-title="' + esc(spVal) + '">' +
+            '  <td class="' + nameRoleCls.trim() + '" style="font-weight:600">' + esc(u.name) + bannedTag + '</td>' +
+            '  <td class="ds-num col-hide-sm">' + esc(u.studentId) + '</td>' +
+            '  <td>' + renderAdminUserTitles(u) + '</td>' +
+            '  <td class="cell-mono col-hide-sm">' + Number(u.exp || 0) + ' EXP · 签 ' + Number(u.totalCheckins || 0) + ' 天</td>' +
+            '  <td>' +
+            '    <select class="t-input t-input--native user-title-sel" data-user-title' + titleSelAttr + '>' +
+            '      <option value=""' + (spVal === '' ? ' selected' : '') + '>无特殊称号</option>' +
+            '      <option value="Admin"' + (spVal === 'Admin' ? ' selected' : '') + '>Admin</option>' +
+            '      <option value="Ownner"' + (spVal === 'Ownner' ? ' selected' : '') + '>Ownner</option>' +
+            '    </select>' +
+            '  </td>' +
+            '  <td style="text-align:right;white-space:nowrap">' +
+            '    <select class="t-input t-input--native ds-num user-level-sel" data-user-level' + levelSelAttr + '>' +
+                   [1, 2, 3, 4, 5, 6].map(function (lv) {
+                     return '<option value="' + lv + '"' + (Number(u.level || 1) === lv ? ' selected' : '') + '>Lv' + lv + '</option>';
+                   }).join('') +
+            '    </select>' +
+            '    <button class="t-button t-button--variant-outline t-button--theme-default t-size-s" type="button" data-user-save="' + esc(u.id) + '"' + saveBtnAttr + '>保存</button>' +
+            '    <button class="t-button t-button--variant-text t-button--theme-default t-size-s ' + banBtnCls + '" type="button" data-user-ban="' + esc(u.id) + '" data-user-banned="' + (u.isBanned ? '1' : '0') + '"' + banBtnAttr + '>' + (u.isBanned ? '解封' : '封禁') + '</button>' +
+            '  </td>' +
+            '</tr>'
+          );
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="6" class="table-empty-cell table-empty-cell--error">' + esc((err && err.message) || '加载用户失败') + '</td></tr>';
+      }
+    }
+
+    var userSearchBtn = document.getElementById('userSearchBtn');
+    var userSearchClearBtn = document.getElementById('userSearchClearBtn');
+    var userSearchInput = document.getElementById('userSearchInput');
+    if (userSearchBtn) {
+      userSearchBtn.addEventListener('click', function () {
+        loadAdminUsers(userSearchInput ? userSearchInput.value.trim() : '');
+      });
+    }
+    if (userSearchClearBtn) {
+      userSearchClearBtn.addEventListener('click', function () {
+        if (userSearchInput) userSearchInput.value = '';
+        loadAdminUsers('');
+      });
+    }
+    if (userSearchInput) {
+      userSearchInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          loadAdminUsers(userSearchInput.value.trim());
+        }
+      });
+    }
+    var usersTbody = document.getElementById('usersTbody');
+    if (usersTbody) {
+      usersTbody.addEventListener('click', async function (e) {
+        var banBtn = e.target.closest('[data-user-ban]');
+        if (banBtn && !banBtn.disabled) {
+          var banUid = banBtn.getAttribute('data-user-ban');
+          var nextBanned = banBtn.getAttribute('data-user-banned') !== '1';
+          var resBan = await openConfirmDialog({
+            title: nextBanned ? '封禁账号' : '解除封禁',
+            desc: nextBanned ? '确定封禁该账号并吊销其所有在线会话吗？' : '确定解除该账号的封禁状态吗？',
+            okText: nextBanned ? '确认封禁' : '确认解封',
+            danger: nextBanned
+          });
+          if (!resBan) return;
+          banBtn.disabled = true;
+          try {
+            await window.Api.request('/api/admin/users', {
+              method: 'PATCH',
+              body: { id: banUid, isBanned: nextBanned }
+            });
+            if (window.Toast) window.Toast.show(nextBanned ? '已封禁该用户并强制下线' : '已解除用户封禁');
+            await loadAdminUsers(userSearchInput ? userSearchInput.value.trim() : '');
+            await loadAdminOverview();
+          } catch (err) {
+            if (err && err.status === 401 && window.AuthModal) {
+              window.AuthModal.open('login', banBtn);
+            } else if (window.Toast) {
+              window.Toast.show((err && err.message) || '操作失败', 'error');
+            }
+            banBtn.disabled = false;
+          }
+          return;
+        }
+        var saveBtn = e.target.closest('[data-user-save]');
+        if (!saveBtn || saveBtn.disabled) return;
+        var uid = saveBtn.getAttribute('data-user-save');
+        var tr = saveBtn.closest('tr');
+        var spSel = tr ? tr.querySelector('[data-user-title]') : null;
+        var lvSel = tr ? tr.querySelector('[data-user-level]') : null;
+        var spVal = spSel ? spSel.value : '';
+        var origSp = tr ? (tr.getAttribute('data-orig-title') || '') : '';
+        var lvVal = lvSel ? Number(lvSel.value) : 1;
+        if (spSel && !spSel.disabled && (spVal === 'Admin' || spVal === 'Ownner') && spVal !== origSp) {
+          var resSp = await openConfirmDialog({
+            title: '授予特殊称号',
+            desc: '确定将该用户的特殊称号设置为「' + spVal + '」吗？此操作会赋予高阶展示标识。',
+            okText: '确认保存',
+            danger: spVal === 'Ownner'
+          });
+          if (!resSp) return;
+        }
+        var patchBody = { id: uid, level: lvVal };
+        if (spSel && !spSel.disabled) {
+          patchBody.specialTitle = spVal || null;
+        }
+        saveBtn.disabled = true;
+        try {
+          await window.Api.request('/api/admin/users', {
+            method: 'PATCH',
+            body: patchBody
+          });
+          if (window.Toast) window.Toast.show('用户等级与称号已更新');
+          await loadAdminUsers(userSearchInput ? userSearchInput.value.trim() : '');
+        } catch (err) {
+          if (err && err.status === 401 && window.AuthModal) {
+            window.AuthModal.open('login', saveBtn);
+          } else if (window.Toast) {
+            window.Toast.show((err && err.message) || '更新失败', 'error');
+          }
+        } finally {
+          saveBtn.disabled = false;
+        }
+      });
+    }
+
     syncPrefsUi();
+    syncPermissionControls();
     window.Prefs.subscribe(syncPrefsUi);
     if (window.Api) {
       window.Api.subscribe(function (st) {
-        if (st.ready) loadAdminOverview();
+        if (!st.ready) return;
+        var uid = st.user ? String(st.user.id || '') : '';
+        syncConfigFormFromBootstrap();
+        if (uid !== lastAuthUserId) {
+          lastAuthUserId = uid;
+          loadAdminOverview();
+          loadAdminUsers(userSearchInput ? userSearchInput.value.trim() : '');
+        }
       });
     }
   })();
@@ -1258,16 +2290,21 @@
 
 <!-- Vue 与侧栏组件 -->
 <script src="vendor/vue.global.prod.js"></script>
-<script src="components/sidebar.js"></script>
+<script src="vendor/tdesign.min.js"></script>
+<script src="components/sidebar.js?v=d6080ce8"></script>
 <script>
-  Vue.createApp({})
-    .component('sidebar-nav', window.SidebarNav)
-    .mount('#sidebar-app');
+  Vue.createApp(window.SidebarNav).use(window.TDesign).mount('#sidebar-app');
 
   Vue.createApp({
     data: function () { return { store: window.SidebarStore }; },
     computed: {
       meta: function () { return window.SidebarMeta[this.store.active] || window.SidebarMeta.dashboard; }
+    },
+    render: function () {
+      return [
+        Vue.h('h1', this.meta.title),
+        Vue.h('p', { class: 'crumb-sub' }, (this.store.siteName || '三初校园墙') + ' · 站务管理后台')
+      ];
     }
   }).mount('#crumb-app');
 
