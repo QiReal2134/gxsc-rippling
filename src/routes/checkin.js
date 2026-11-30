@@ -153,8 +153,7 @@ export async function handleCheckinRoutes(ctx) {
         db
           .prepare(
             `UPDATE user
-             SET exp = GREATEST(0, COALESCE(exp, 0) + ?),
-                 level = GREATEST(
+             SET level = GREATEST(
                    LEAST(6, GREATEST(1, COALESCE(level, 1))),
                    CASE
                      WHEN COALESCE(exp, 0) + ? >= 1200 THEN 6
@@ -186,6 +185,7 @@ export async function handleCheckinRoutes(ctx) {
                      ELSE ?
                    END
                  END,
+                 exp = GREATEST(0, COALESCE(exp, 0) + ?),
                  last_checkin_date = ?,
                  checkin_streak = ?,
                  total_checkins = COALESCE(total_checkins, 0) + 1,
@@ -193,7 +193,6 @@ export async function handleCheckinRoutes(ctx) {
              WHERE id = ?`
           )
           .bind(
-            expGained,
             expGained, expGained, expGained, expGained, expGained,
             computeNameColor('super_admin', 1),
             computeNameColor('admin', 1),
@@ -203,6 +202,7 @@ export async function handleCheckinRoutes(ctx) {
             computeNameColor('user', 3),
             computeNameColor('user', 4),
             computeNameColor('user', 5),
+            expGained,
             today,
             nextStreak,
             nowIso,

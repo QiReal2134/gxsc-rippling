@@ -494,8 +494,11 @@ export function isUniqueConstraintError(err) {
   return /Duplicate entry|ER_DUP_ENTRY|UNIQUE constraint failed|SQLITE_CONSTRAINT_UNIQUE|SQLITE_CONSTRAINT_PRIMARYKEY/i.test(msg);
 }
 
+/* LIKE 转义统一使用 '!'：MySQL 与 SQLite 都支持 ESCAPE '!'，
+   而反斜杠在 MySQL 字符串字面量里需要二次转义，与 SQLite 语义天然分叉。
+   调用方必须在 SQL 中写 `LIKE ? ESCAPE '!'`，否则转义不生效。 */
 export function escapeLike(str) {
-  return String(str || '').replace(/[\\%_]/g, (ch) => `\\${ch}`);
+  return String(str || '').replace(/[!%_]/g, (ch) => `!${ch}`);
 }
 
 export async function cleanupExpiredSessions(db) {

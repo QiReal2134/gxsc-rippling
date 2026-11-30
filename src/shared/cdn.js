@@ -82,10 +82,10 @@ export function resolveCdnConfig(env = {}) {
 }
 
 export const INLINE_SCRIPT_HASHES = [
-  "'sha256-mQKRpTuOESQsD0vmhvLKt9vG0Po6gcxmPjp9s9HJLKg='", // admin.html#1
+  "'sha256-JKqhv3bSsHtnT2eHDjyjxnYlIwMusggXu7IGsBAEyWQ='", // admin.html#1
   "'sha256-uaPU89fNYm7g3HtkphcsbcP3zpWotOSJwiYq5TdTUT8='", // admin.html#2
   "'sha256-RRRUYdPUXAH11/DvF4e860AETte+cMz0KHy2vg680H8='", // chat.html#1
-  "'sha256-ypLYRor6ZgzJG/34I843rc/dx6t2VC/OMHNR9cSjc8A='", // compose.html#1
+  "'sha256-lFtLkTgHQBbwE/wnxzD7NELhI+MZig0PT1qm0Z1xsuw='", // compose.html#1
   "'sha256-o8hsCf4JC3ojyDaDa8+iqicMf5btkRqefQyBxfCjqbU='", // index.html#1
   "'sha256-EX/eeOGWxNfyTdc3omX5sxxfwjzMDJf+ZT73u7EM6DY='", // post.html#1
   "'sha256-LivnWOvM6Xm+LrwdPdRP4W/ohxI8j54Tn7JeRfqV5Xw='", // toast-preview.html#1

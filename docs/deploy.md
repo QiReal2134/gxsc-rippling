@@ -60,7 +60,9 @@ npm test
 
 ### 2. 执行远程 D1 数据库迁移
 
-`migrations/` 目录包含全部表结构与索引脚本，必须按顺序应用到远程 D1：
+`migrations/*.sql` 使用 **MySQL 方言**书写（本地 Node 运行时会在内存中转译）。`wrangler d1 migrations apply` 不做任何方言转译，因此必须使用由脚本生成的 **SQLite 方言**副本 `migrations/sqlite/`（`wrangler.worker.jsonc` 的 `migrations_dir` 已指向该目录）。
+
+源迁移文件：
 
 - `001_initial_schema.sql`：核心业务表（用户、会话、帖子、评论、板块、投票、大事记、表白墙、提问箱、站点配置等）
 - `002_indexes.sql`：核心业务查询索引
@@ -71,10 +73,13 @@ npm test
 - `007_level_title_checkin.sql`：等级经验、特殊称号与每日签到表（`user_checkin`）
 - `008_checkin_quote_luck.sql`：每日签到幸运值与每日一言字段扩展
 - `009_remove_event_rename_discussion.sql`：版块收敛与存量帖子外键安全迁移
+- `010_auth_lockout.sql`：登录失败锁定表（`auth_lockout`）与索引
+- `011_extra_indexes.sql`：点赞、关注、收藏补充索引
 
-在仓库根目录执行：
+在仓库根目录执行（**每次修改 `migrations/*.sql` 后都要重新生成**，`npm run check` 会校验两者是否同步）：
 
 ```bash
+npm run db:gen-sqlite          # 生成 migrations/sqlite/*.sql（SQLite / D1 方言）
 npx wrangler login
 npx wrangler d1 migrations apply rippling --remote --config wrangler.worker.jsonc
 ```
@@ -98,13 +103,17 @@ npx wrangler deploy --config wrangler.worker.jsonc
 
 ### 4. 首次初始化站长账号
 
-当 `AUTO_SEED="false"` 且数据库为空时，调用一次初始化接口创建站长账号：
+当 `AUTO_SEED="false"` 且数据库为空时，调用一次初始化接口创建站长账号。生产模式必须携带 `SETUP_TOKEN`（在 Worker → **Settings → Variables and Secrets** 中配置，值为随机字符串，例如 `openssl rand -hex 24` 的输出）：
 
 ```bash
+# 未配置 SETUP_TOKEN 时，生产模式的初始化接口会固定返回 403 SETUP_TOKEN_REQUIRED
 curl -X POST https://你的域名/api/setup/initialize \
   -H "Content-Type: application/json" \
+  -H "x-setup-token: 你的_SETUP_TOKEN" \
   -d '{"adminStudentId":"20260001","adminPassword":"请替换为强密码","siteName":"三初校园墙","loginWall":"hard"}'
 ```
+
+> 若服务启动后无法初始化，先访问 `GET /api/setup/status` 查看 `setupTokenConfigured` 字段：为 `false` 说明 Worker 环境变量里缺少 `SETUP_TOKEN`。
 
 初始化完成后：
 - 访问 `https://你的域名/` 浏览社区；

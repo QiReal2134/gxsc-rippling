@@ -121,7 +121,24 @@ for (const htmlName of HTML_FILES) {
   }
 }
 
+/* D1 部署使用 migrations/sqlite/ 的 SQLite 方言迁移，必须与 migrations/*.sql 保持同步。
+   一旦源迁移被修改却忘记重新生成，远程 D1 的建表结果就会与 MySQL 路径分叉。 */
+try {
+  const { collectStale } = await import('./gen-sqlite-migrations.mjs');
+  const { stale, orphans } = collectStale();
+  if (stale.length) {
+    errors.push(`[SQLite 迁移未同步] 需要重新生成: ${stale.join(', ')}（请运行 npm run db:gen-sqlite）`);
+  }
+  if (orphans.length) {
+    errors.push(`[SQLite 迁移残留] 源迁移已删除但生成文件仍存在: ${orphans.join(', ')}`);
+  }
+} catch (err) {
+  errors.push(`[SQLite 迁移检查失败] ${err.message}`);
+}
+
 if (errors.length > 0) {
   console.error(`代码规范与语法检查未通过：\n${errors.join('\n')}`);
   process.exit(1);
 }
+
+console.log(`[check] 已通过 ${files.length} 个 JS/MJS 文件及 ${inlineScriptCount} 个 HTML 内联脚本的语法与规范检查。`);

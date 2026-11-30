@@ -1,0 +1,252 @@
+{
+  "total_executed": 9,
+  "generated_at": "2026-11-30T20:54:20.123645",
+  "target": "http://127.0.0.1:8788",
+  "records": [
+    {
+      "title": "1.1 合规请求头访问主测试页 (/index.html)",
+      "path": "/index.html",
+      "method": "GET",
+      "req_headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GXSC-Automator/2.4",
+        "Accept": "text/html,application/json,*/*",
+        "Accept-Language": "zh-CN,zh;q=0.9",
+        "Sec-Fetch-Site": "same-origin",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Dest": "document"
+      },
+      "status_code": 200,
+      "resp_headers": {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-cache, must-revalidate",
+        "CDN-Cache-Control": "no-store",
+        "Last-Modified": "Sun, 29 Nov 2026 16:01:23 GMT",
+        "Vary": "Accept-Encoding",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Referrer-Policy": "same-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-DNS-Prefetch-Control": "off",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'sha256-o8hsCf4JC3ojyDaDa8+iqicMf5btkRqefQyBxfCjqbU='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
+        "ETag": "W/\"2dc69-1a2280a2740\"",
+        "Content-Length": "187497",
+        "Date": "Mon, 30 Nov 2026 12:54:18 GMT",
+        "Connection": "close"
+      },
+      "body_snippet": "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<title>三初表白墙</title>\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"/logo.svg\">\n<script src=\"js/prefs.js?v=52ffe08e\"></script>\n<script src=\"js/markdown.js?v=26540edb\" defer></script>\n<link rel=\"stylesheet\" href=\"vendor/tdesign.min.css\">\n<link rel=\"stylesheet\" href=\"ds.css?v=ef028180\">\n<link rel=\"stylesheet\" href=\"components/rail.css?v=ca9a7a14\">\n<link rel=\"stylesheet\" href=\"components/avatar.css?v=2ffc7dd5\">\n<style>\n...",
+      "body_length": 184712,
+      "timestamp": "2026-11-30T20:54:18.941756"
+    },
+    {
+      "title": "1.2 认证端点登录建立有效会话 Cookie (/api/auth/login)",
+      "path": "/api/auth/login",
+      "method": "POST",
+      "req_headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GXSC-Automator/2.4",
+        "Accept": "text/html,application/json,*/*",
+        "Origin": "http://127.0.0.1:8788",
+        "Content-Type": "application/json"
+      },
+      "status_code": 200,
+      "resp_headers": {
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "content-type": "application/json; charset=utf-8",
+        "cross-origin-resource-policy": "same-origin",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "Set-Cookie": "rippling_session=aec52b96e7753fc85e68842c0314015f7f43b9c0f3dcd2b6fa086e4fd0b70a56; Path=/; HttpOnly; SameSite=Lax; Max-Age=1209600",
+        "Date": "Mon, 30 Nov 2026 12:54:18 GMT",
+        "Connection": "close",
+        "Content-Length": "731"
+      },
+      "body_snippet": "{\"success\":true,\"data\":{\"user\":{\"id\":\"u_admin\",\"studentId\":\"20240001\",\"email\":\"20240001@rippling.local\",\"name\":\"站长\",\"role\":\"super_admin\",\"level\":6,\"exp\":32,\"levelInfo\":{\"level\":6,\"exp\":32,\"levelTitle\":\"Lv6\",\"currentLevelExp\":1200,\"nextLevelExp\":1200,\"progressPct\":100,\"isMax\":true},\"nameColor\":\"#946600\",\"badge\":\"站长\",\"specialTitle\":\"Ownner\",\"levelTitle\":\"Lv6\",\"titles\":[\"Lv6\",\"Ownner\"],\"checkedInToday\":true,\"lastCheckinDate\":\"2026-11-30\",\"lastCheckinAt\":\"2026-11-30T12:53:34.401Z\",\"checkinStreak\":2,\"totalCheckins\":2,\"todayLuck\":80,\"todayLuckTier\":\"中吉\",\"dailyQuote\":\"黄沙百战穿金甲，不破楼兰终不还。 —— 从军行七首·其四\",\"p...",
+      "body_length": 668,
+      "timestamp": "2026-11-30T20:54:18.973556"
+    },
+    {
+      "title": "1.3 携带有效Cookie访问特权测试页 (/admin.html)",
+      "path": "/admin.html",
+      "method": "GET",
+      "req_headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GXSC-Automator/2.4",
+        "Accept": "text/html,application/json,*/*",
+        "Origin": "http://127.0.0.1:8788"
+      },
+      "status_code": 200,
+      "resp_headers": {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "private, no-store",
+        "CDN-Cache-Control": "no-store",
+        "Last-Modified": "Sun, 29 Nov 2026 16:01:23 GMT",
+        "Vary": "Cookie, Accept-Encoding",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Referrer-Policy": "same-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-DNS-Prefetch-Control": "off",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'sha256-JKqhv3bSsHtnT2eHDjyjxnYlIwMusggXu7IGsBAEyWQ=' 'sha256-uaPU89fNYm7g3HtkphcsbcP3zpWotOSJwiYq5TdTUT8='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
+        "Content-Length": "110941",
+        "Date": "Mon, 30 Nov 2026 12:54:18 GMT",
+        "Connection": "close"
+      },
+      "body_snippet": "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<title>三初表白墙 · 管理后台</title>\n<link rel=\"icon\" type=\"image/svg+xml\" href=\"/logo.svg\">\n<script src=\"js/prefs.js?v=52ffe08e\"></script>\n<link rel=\"stylesheet\" href=\"vendor/tdesign.min.css\">\n<link rel=\"stylesheet\" href=\"ds.css?v=ef028180\">\n<link rel=\"stylesheet\" href=\"components/sidebar.css?v=83d4178a\">\n<link rel=\"stylesheet\" href=\"components/avatar.css?v=2ffc7dd5\">\n<style>\n  /* ================= TDesign 中后台全局框架与 8px 栅格...",
+      "body_length": 106692,
+      "timestamp": "2026-11-30T20:54:18.976967"
+    },
+    {
+      "title": "2.1 缺失Cookie凭证访问受限页 (/admin.html)",
+      "path": "/admin.html",
+      "method": "GET",
+      "req_headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GXSC-Automator/2.4",
+        "Accept": "text/html,application/json,*/*"
+      },
+      "status_code": 401,
+      "resp_headers": {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "private, no-store",
+        "CDN-Cache-Control": "no-store",
+        "Vary": "Cookie",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Referrer-Policy": "same-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'sha256-JKqhv3bSsHtnT2eHDjyjxnYlIwMusggXu7IGsBAEyWQ=' 'sha256-uaPU89fNYm7g3HtkphcsbcP3zpWotOSJwiYq5TdTUT8=' 'sha256-RRRUYdPUXAH11/DvF4e860AETte+cMz0KHy2vg680H8=' 'sha256-lFtLkTgHQBbwE/wnxzD7NELhI+MZig0PT1qm0Z1xsuw=' 'sha256-o8hsCf4JC3ojyDaDa8+iqicMf5btkRqefQyBxfCjqbU=' 'sha256-EX/eeOGWxNfyTdc3omX5sxxfwjzMDJf+ZT73u7EM6DY=' 'sha256-LivnWOvM6Xm+LrwdPdRP4W/ohxI8j54Tn7JeRfqV5Xw=' 'sha256-KYrCf3h4BaXyB8Iv9SIQj9UXQ396WT9UyWawjvY+f2o='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
+        "Date": "Mon, 30 Nov 2026 12:54:18 GMT",
+        "Connection": "close",
+        "Transfer-Encoding": "chunked"
+      },
+      "body_snippet": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <meta http-equiv=\"refresh\" content=\"0;url=/\" />\n  <title>401 · 需要管理员登录</title>\n  <style>\n    body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:\"PingFang SC\",-apple-system,BlinkMacSystemFont,\"Microsoft YaHei\",Arial,sans-serif;background:#f3f3f3;color:rgba(0,0,0,.9)}\n    .card{max-width:420px;margin:24px;padding:28px 24px;background:#fff;border:1px solid #e8e8e8;border-radius:9px;box-shadow:0 6px 30px 5px rgba(0,0,0,.05),0 16px ...",
+      "body_length": 1358,
+      "timestamp": "2026-11-30T20:54:18.988758"
+    },
+    {
+      "title": "2.2 接口参数缺失 (Missing Payload Params)",
+      "path": "/api/auth/login",
+      "method": "POST",
+      "req_headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GXSC-Automator/2.4",
+        "Accept": "text/html,application/json,*/*",
+        "Origin": "http://127.0.0.1:8788",
+        "Content-Type": "application/json"
+      },
+      "status_code": 400,
+      "resp_headers": {
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "content-type": "application/json; charset=utf-8",
+        "cross-origin-resource-policy": "same-origin",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "Date": "Mon, 30 Nov 2026 12:54:19 GMT",
+        "Connection": "close",
+        "Content-Length": "109"
+      },
+      "body_snippet": "{\"success\":false,\"error\":{\"code\":\"INVALID_CREDENTIALS\",\"message\":\"请输入有效的学号/工号与密码\"}}",
+      "body_length": 83,
+      "timestamp": "2026-11-30T20:54:19.002637"
+    },
+    {
+      "title": "2.3 写请求缺失 Content-Type 标头",
+      "path": "/api/checkin",
+      "method": "POST",
+      "req_headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GXSC-Automator/2.4",
+        "Accept": "text/html,application/json,*/*",
+        "Content-Type": "text/plain",
+        "Origin": "http://127.0.0.1:8788"
+      },
+      "status_code": 415,
+      "resp_headers": {
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "content-type": "application/json; charset=utf-8",
+        "cross-origin-resource-policy": "same-origin",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "Date": "Mon, 30 Nov 2026 12:54:19 GMT",
+        "Connection": "close",
+        "Content-Length": "110"
+      },
+      "body_snippet": "{\"success\":false,\"error\":{\"code\":\"UNSUPPORTED_MEDIA_TYPE\",\"message\":\"写请求必须使用 application/json\"}}",
+      "body_length": 96,
+      "timestamp": "2026-11-30T20:54:19.004720"
+    },
+    {
+      "title": "3.1 访问不存在测试页 (/non_existent_page.html)",
+      "path": "/non_existent_page.html",
+      "method": "GET",
+      "req_headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GXSC-Automator/2.4",
+        "Accept": "text/html,application/json,*/*"
+      },
+      "status_code": 404,
+      "resp_headers": {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Date": "Mon, 30 Nov 2026 12:54:19 GMT",
+        "Connection": "close",
+        "Transfer-Encoding": "chunked"
+      },
+      "body_snippet": "Not Found",
+      "body_length": 9,
+      "timestamp": "2026-11-30T20:54:19.006258"
+    },
+    {
+      "title": "3.2 敏感目录探针诱捕 (/.env)",
+      "path": "/.env",
+      "method": "GET",
+      "req_headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GXSC-Automator/2.4",
+        "Accept": "text/html,application/json,*/*"
+      },
+      "status_code": 403,
+      "resp_headers": {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Content-Type-Options": "nosniff",
+        "Date": "Mon, 30 Nov 2026 12:54:19 GMT",
+        "Connection": "close",
+        "Transfer-Encoding": "chunked"
+      },
+      "body_snippet": "Forbidden",
+      "body_length": 9,
+      "timestamp": "2026-11-30T20:54:19.007213"
+    },
+    {
+      "title": "3.3 非法跨站 Origin 触发 CSRF 拦截",
+      "path": "/api/checkin",
+      "method": "POST",
+      "req_headers": {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GXSC-Automator/2.4",
+        "Accept": "text/html,application/json,*/*",
+        "Origin": "https://malicious-attacker-site.com",
+        "Content-Type": "application/json"
+      },
+      "status_code": 403,
+      "resp_headers": {
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "content-type": "application/json; charset=utf-8",
+        "cross-origin-resource-policy": "same-origin",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "Date": "Mon, 30 Nov 2026 12:54:20 GMT",
+        "Connection": "close",
+        "Content-Length": "88"
+      },
+      "body_snippet": "{\"success\":false,\"error\":{\"code\":\"CSRF_FORBIDDEN\",\"message\":\"非法跨站请求来源\"}}",
+      "body_length": 72,
+      "timestamp": "2026-11-30T20:54:20.123626"
+    }
+  ]
+}

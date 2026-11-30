@@ -31,7 +31,14 @@ export async function handleSystemRoutes(ctx) {
 
   if (path === '/api/setup/status' && method === 'GET') {
     const { initialized } = await getSiteConfigRow(db);
-    return ok({ initialized });
+    /* 把「令牌是否已配置」暴露给运维自检：生产模式缺少 SETUP_TOKEN 时初始化会固定 403，
+       而这通常表现为「站点起来了但永远进不去」，从外部无从判断。 */
+    const setupTokenConfigured = Boolean(String(env?.SETUP_TOKEN || '').trim());
+    return ok({
+      initialized,
+      setupTokenConfigured,
+      setupTokenRequired: !initialized && !setupTokenConfigured,
+    });
   }
 
   if (path === '/api/setup/initialize' && method === 'POST') {
@@ -50,7 +57,11 @@ export async function handleSystemRoutes(ctx) {
       env?.NODE_ENV !== 'production' &&
       (env?.ALLOW_LOCAL_SETUP === 'true' || (isLocalHost && loopbackClient));
     if (!expectedSetupToken && !allowTokenless) {
-      return fail('SETUP_TOKEN_REQUIRED', '未配置 SETUP_TOKEN，已禁用非本机免令牌初始化', 403);
+      return fail(
+        'SETUP_TOKEN_REQUIRED',
+        '服务端未配置 SETUP_TOKEN，生产模式下已禁用免令牌初始化。请在部署环境中设置 SETUP_TOKEN（例如 openssl rand -hex 24 的输出）后重新启动服务，再携带 x-setup-token 请求头重试。本地调试可改用 NODE_ENV=development 或 ALLOW_LOCAL_SETUP=true。',
+        403
+      );
     }
     if (expectedSetupToken) {
       const provided = String(request.headers.get('x-setup-token') || body.setupToken || '').trim();

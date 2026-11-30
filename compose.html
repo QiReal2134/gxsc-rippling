@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>发布新帖 · 三初表白墙</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<script src="/js/prefs.js?v=03432a5c"></script>
+<script src="/js/prefs.js?v=52ffe08e"></script>
 <script src="/js/markdown.js?v=26540edb" defer></script>
 <link rel="stylesheet" href="/vendor/tdesign.min.css">
 <link rel="stylesheet" href="/ds.css?v=ef028180">
@@ -493,7 +493,9 @@
           const parsed = JSON.parse(raw);
           if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
           const curUid = (window.Api && window.Api.user && window.Api.user.id) || null;
-          if (parsed.uid && curUid && parsed.uid !== curUid) {
+          /* 必须严格比较：原先 `parsed.uid && curUid && ...` 在未登录（curUid=null）时短路，
+             导致上一个账号的草稿被恢复给游客或下一个使用者（机房/共用浏览器场景泄露正文）。 */
+          if (parsed.uid !== curUid) {
             localStorage.removeItem(DRAFT_KEY);
             return null;
           }

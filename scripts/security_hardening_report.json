@@ -1,0 +1,106 @@
+{
+  "title": "GXSC 本地测试页蜜罐监测、运行态观测与加密防护审计报告",
+  "target": "http://127.0.0.1:8788",
+  "overall_status": "PASS",
+  "passed_count": 11,
+  "failed_count": 0,
+  "total_count": 11,
+  "pass_rate": "100.0%",
+  "generated_at": "2026-11-29T23:59:48.620358",
+  "checklist": {
+    "Honeypot": [
+      {
+        "id": "HP-01",
+        "name": "伪装探测路径诱捕与隔离 (Decoy Path Trapping)",
+        "status": "PASS",
+        "passed": true,
+        "details": "探测探针: /.env -> HTTP 403, /admin/backup.sql -> HTTP 403, /api/debug/eval -> HTTP 404, /actuator/health -> HTTP 403 | 风险信息全隔离",
+        "timestamp": "2026-11-29T23:59:48.458264"
+      },
+      {
+        "id": "HP-02",
+        "name": "表单隐藏蜜罐字段注入识别 (Form Honeypot Sensor)",
+        "status": "PASS",
+        "passed": true,
+        "details": "带蜜罐字段请求 HTTP 响应: 401，有效阻止自动化表单爬虫穿透",
+        "timestamp": "2026-11-29T23:59:48.476547"
+      },
+      {
+        "id": "HP-03",
+        "name": "自动化高频探测链路感知与追踪 (Probe Sensing)",
+        "status": "PASS",
+        "passed": true,
+        "details": "连续 5 次探针追踪探测响应正常 (HTTP 200)，网关与 IP 访问日志链路记录完整",
+        "timestamp": "2026-11-29T23:59:48.535059"
+      }
+    ],
+    "Observability": [
+      {
+        "id": "OBS-01",
+        "name": "服务运行态心跳与探活度量 (/api/health)",
+        "status": "PASS",
+        "passed": true,
+        "details": "状态码: 200, 接口响应耗时: 1.24ms, 心跳健康状态: 正常",
+        "timestamp": "2026-11-29T23:59:48.536523"
+      },
+      {
+        "id": "OBS-02",
+        "name": "首页首屏 DOM 节点与骨架状态观测 (DOM Render State)",
+        "status": "PASS",
+        "passed": true,
+        "details": "DOM 体积: 184712 字节, 首屏骨架完整: True, ���口定义: True, TTFB: 2.29ms",
+        "timestamp": "2026-11-29T23:59:48.541220"
+      },
+      {
+        "id": "OBS-03",
+        "name": "样式与静态资产缓存性能度量 (Static Asset Performance)",
+        "status": "PASS",
+        "passed": true,
+        "details": "ds.css 加载耗时: 2.28ms, ETag: W/\"1247a-1a2279422d8\", Cache-Control: no-cache, must-revalidate",
+        "timestamp": "2026-11-29T23:59:48.543798"
+      },
+      {
+        "id": "OBS-04",
+        "name": "特权页面非法越权运行态告警观测 (/admin.html Guard)",
+        "status": "PASS",
+        "passed": true,
+        "details": "未授权访问阻断码: HTTP 401 (401 Unauthorized), 运行态门禁拦截生效",
+        "timestamp": "2026-11-29T23:59:48.564458"
+      }
+    ],
+    "Cryptography": [
+      {
+        "id": "CRYPTO-01",
+        "name": "传输层 TLS 1.2/1.3 现代加密协议套件支持",
+        "status": "PASS",
+        "passed": true,
+        "details": "支持协议: ['TLSv1_2', 'TLSv1_3'], 现代强加密套件数: 11 (AEAD/GCM/ChaCha20)",
+        "timestamp": "2026-11-29T23:59:48.575405"
+      },
+      {
+        "id": "CRYPTO-02",
+        "name": "CSP 脚本哈希签名防篡改与安全标头集成",
+        "status": "PASS",
+        "passed": true,
+        "details": "CSP: 已启用, 内联哈希防注入: sha256校验生效, X-Content-Type: nosniff, Frame: SAMEORIGIN",
+        "timestamp": "2026-11-29T23:59:48.578894"
+      },
+      {
+        "id": "CRYPTO-03",
+        "name": "密码散列密码学基准校验 (PBKDF2-SHA256 100k rounds)",
+        "status": "PASS",
+        "passed": true,
+        "details": "算法格式: PBKDF2/SHA-256/100000次迭代/128-bit随���盐/256-bit输出密钥",
+        "timestamp": "2026-11-29T23:59:48.598297"
+      },
+      {
+        "id": "CRYPTO-04",
+        "name": "凭据 Cookie 安全隔离与防窃取配置 (Cookie Hardening)",
+        "status": "PASS",
+        "passed": true,
+        "details": "HttpOnly 隔离: True, SameSite 限制: True, 状态: 认证建立成功",
+        "timestamp": "2026-11-29T23:59:48.619920"
+      }
+    ]
+  }
+}

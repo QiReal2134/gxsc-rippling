@@ -1,6 +1,6 @@
 {
   "name": "gxsc-rippling",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "description": "三初校园墙（Rippling）全栈实现（Node 24 + MySQL 8.4 LTS 服务）",
@@ -8,13 +8,15 @@
     "dev": "node --watch --env-file-if-exists=.env server.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "db:migrate": "node scripts/migrate.mjs",
+    "db:gen-sqlite": "node scripts/gen-sqlite-migrations.mjs",
     "check": "node scripts/check.mjs",
     "lint": "node scripts/check.mjs",
     "cache:bump": "node scripts/bump-cache.mjs",
     "test:unit": "node --test test/unit/*.test.mjs",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"server.mjs\" --test-coverage-include=\"src/**/*.js\" --test-coverage-include=\"js/**/*.js\" test/unit/*.test.mjs",
     "test": "node scripts/verify-fullstack.mjs",
-    "test:cdn": "node scripts/verify-cdn.mjs"
+    "test:cdn": "node scripts/verify-cdn.mjs",
+    "test:pages": "python scripts/verify_test_pages.py"
   },
   "engines": {
     "node": ">=22.5.0"

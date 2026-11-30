@@ -310,3 +310,37 @@ export const MODERATOR_PERMISSIONS = DEFAULT_USER_PERMISSIONS | PERM.PIN_POST | 
 ---
 
 *本报告由 5 个只读子代理分区产出 + 主审交叉复核。所有标出「确认」的条目均已在源码中亲眼核对行号与代码；标「待验证」的条目依赖运行时或部署形态。审查过程未修改任何源文件。*
+
+---
+
+# 修复记录（2026-11-30）
+
+本次按「第三个（.agents 注入包）不属于项目，跳过」的范围，修复了其余 P0 与相邻的可判定 bug。
+
+## 已修复
+
+| 原编号 | 位置 | 修复内容 | 验证方式 |
+|---|---|---|---|
+| P0-1 | `scripts/deploy-linux.sh` | 新增 `validate_app_dir()`：拒绝 `/`、系统目录、`..` 路径段、顶级目录；`require_valid_app_dir()` 作为 `chown -R` / `rm -rf` 前的二次防线；`npm ci` 增加 `--ignore-scripts` | `bash -n` + 逐条路径测试（`/`、`/opt`、`/opt/../etc`、`/usr/bin/x`、相对路径、`/var/lib/mysql` 全部拦截；`/opt/gxsc`、`/home/u/app` 放行） |
+| P0-2 | `src/routes/auth.js` | `NOT IN` 子查询外包一层派生表，规避 MySQL ERROR 1235 | 本地登录成功；连续登录后会话数精确裁剪到 `MAX_SESSIONS_PER_USER=10` |
+| P0-3 | `wrangler.worker.jsonc`、`scripts/gen-sqlite-migrations.mjs`、`docs/deploy.md` | 新增 SQLite 迁移生成器，产出 `migrations/sqlite/`；wrangler 的 `migrations_dir` 指向该目录；`npm run db:gen-sqlite` + `--check` 防漂移，并接入 `npm run check` | 11 个迁移在内存 SQLite 中全部执行成功（21 张表 / 27 个索引） |
+| P0-4 | `server.mjs`、`src/routes/system.js`、`.env.example`、`deploy-linux.sh` | 启动自检：生产模式 + 未初始化 + 无 `SETUP_TOKEN` + 无超管 → 直接打印修复指引并退出；`/api/setup/status` 增加 `setupTokenConfigured`；错误文案给出可执行步骤；部署脚本自动补写 `SETUP_TOKEN` | 无超管时 `exit=1` 并输出指引；已有超管时正常监听 |
+| 新增 | `server.mjs` | `SQLITE_PATH` 现在也会启用 SQLite（与 `scripts/migrate.mjs` 一致）。此前部署脚本只写 `SQLITE_PATH`，服务端却去连 `127.0.0.1:3306`，VPS 部署会直接启动失败 | 用 `SQLITE_PATH` 启动成功 |
+| P1-1 | `src/routes/admin.js` | `ESCAPE '\\'` → `ESCAPE '!'`，消除 MySQL 下字符串未闭合 | 单测 + E2E |
+| P1-2 | `src/shared/levels.js`、`src/routes/checkin.js` | `exp` 赋值移到 SET 列表末尾，`level`/`name_color` 改为按 `oldExp + delta` 判定，MySQL 与 SQLite 结果一致 | 签到后 exp 1200→1215（+15，非 +30）；E2E 等级系统用例通过 |
+| P1-3 | `src/shared/http.js` | `escapeLike` 统一使用 `!` 作为转义符，与 SQL 的 `ESCAPE '!'` 同源 | 单测更新并通过 |
+| P1-6 | `js/prefs.js` | `setAuthUser(user, options)`：仅「显式登出」或「切换账号」才清发帖草稿，401 不再静默丢弃正在写的内容 | 单测 + E2E |
+| P1-7 | `compose.html` | 草稿归属改为严格比较 `parsed.uid !== curUid`，未登录时不再恢复上一个账号的草稿 | 代码路径核对 |
+| P1-8 | `admin.html` | IP 日志要求 `ACCESS_ADMIN + (MANAGE_CONFIG|MANAGE_USER)`、违禁词库要求 `ACCESS_ADMIN + MODERATE_POST`，与服务端一致 | `npm run check` |
+| — | `src/shared/cdn.js`、HTML | 同步 admin/compose 内联脚本的 CSP 哈希与静态资源版本号 | `npm run check` |
+
+## 验证结果
+
+- `npm run check`：43 个 JS/MJS + 8 个 HTML 内联脚本通过（含新增的 SQLite 迁移同步校验）
+- `npm run test:unit`：60/60 通过
+- `npm test`（全栈 E2E，含无头 Chrome）：16 组全部通过
+
+## 未处理（需要产品决策或独立排期）
+
+- P1-4 账号锁定可被定向打死、P1-5 客户端 IP 信任边界、P1-9 发帖事务化、P1-10 迁移幂等（MySQL 侧）、P1-11 回滚不回滚 DB、P1-12 软墙参数白名单、P1-13 版主预设权限
+- 以及报告中的全部 P2/P3

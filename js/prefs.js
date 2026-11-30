@@ -583,7 +583,7 @@
     refresh() {
       return this.bootstrap({ force: true });
     },
-    setAuthUser(user) {
+    setAuthUser(user, options) {
       const normalizedUser = normalizeAuthUser(user);
       const prevUid = state.user?.id || null;
       const nextUid = normalizedUser?.id || null;
@@ -591,7 +591,11 @@
       state.user = normalizedUser;
       state.permissions = normalizedUser?.permissions || '0';
       if (prevUid !== nextUid || !normalizedUser) {
-        clearUserContentSnapshots(!normalizedUser || Boolean(prevUid && prevUid !== nextUid));
+        /* 发帖草稿只在「显式登出」或「切换账号」时丢弃。
+           后台轮询偶发 401（重启、会话抖动、多标签登出竞态）也会走到这里，
+           此时清草稿等于把用户正在写的正文静默抹掉，且无法恢复。 */
+        const dropComposeDraft = Boolean(options && options.logout) || Boolean(prevUid && prevUid !== nextUid);
+        clearUserContentSnapshots(dropComposeDraft);
       }
       if (!normalizedUser) {
         /* docs/login-wall.md：登出必须清空本地快照 */
@@ -625,7 +629,7 @@
           /* 无论服务端是否成功均清理本地会话 */
         }
       }
-      Api.setAuthUser(null);
+      Api.setAuthUser(null, { logout: true });
     },
     subscribe(fn) {
       authSubs.push(fn);

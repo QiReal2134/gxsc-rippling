@@ -1,0 +1,196 @@
+{
+  "target": "http://127.0.0.1:8788",
+  "generated_at": "2026-11-30T21:03:11.982638",
+  "config": {
+    "target_url": "http://127.0.0.1:8788",
+    "proxy_url": "None (Direct Connection)",
+    "timeout": 10.0
+  },
+  "pages_metrics": [
+    {
+      "page": "/index.html",
+      "name": "首页（校园墙主界面）",
+      "status_code": 200,
+      "expected_status": 200,
+      "elapsed_ms": 29.06,
+      "body_length": 184712,
+      "body_preview": "<!DOCTYPE html> <html lang=\"zh-CN\"> <head> <meta charset=\"utf-8\"> <meta name=\"viewport\" content=\"width=device-width, ini",
+      "has_csp": true,
+      "has_nosniff": true,
+      "matched_tokens": [
+        "三初",
+        "html"
+      ],
+      "passed": true
+    },
+    {
+      "page": "/toast-preview.html",
+      "name": "消息弹窗预览页 (Toast Preview)",
+      "status_code": 200,
+      "expected_status": 200,
+      "elapsed_ms": 2.21,
+      "body_length": 28850,
+      "body_preview": "<!DOCTYPE html> <html lang=\"zh-CN\"> <head> <meta charset=\"utf-8\"> <meta name=\"viewport\" content=\"width=device-width, ini",
+      "has_csp": true,
+      "has_nosniff": true,
+      "matched_tokens": [
+        "消息弹窗",
+        "Toast",
+        "tdesign"
+      ],
+      "passed": true
+    },
+    {
+      "page": "/tokens.html",
+      "name": "TDesign 设计令牌与图标规范页",
+      "status_code": 200,
+      "expected_status": 200,
+      "elapsed_ms": 1.93,
+      "body_length": 28261,
+      "body_preview": "<!DOCTYPE html> <html lang=\"zh-CN\"> <head> <meta charset=\"utf-8\"> <meta name=\"viewport\" content=\"width=device-width, ini",
+      "has_csp": true,
+      "has_nosniff": true,
+      "matched_tokens": [
+        "TDesign",
+        "设计令牌",
+        "brand"
+      ],
+      "passed": true
+    },
+    {
+      "page": "/admin.html",
+      "name": "管理控制台 (Admin Dashboard - 权限受控)",
+      "status_code": 401,
+      "expected_status": 401,
+      "elapsed_ms": 1.48,
+      "body_length": 1358,
+      "body_preview": "<!doctype html> <html lang=\"zh-CN\"> <head>   <meta charset=\"utf-8\" />   <meta name=\"viewport\" content=\"width=device-widt",
+      "has_csp": true,
+      "has_nosniff": true,
+      "matched_tokens": [
+        "管理"
+      ],
+      "passed": true
+    },
+    {
+      "page": "/compose.html",
+      "name": "发帖与投稿页 (Compose)",
+      "status_code": 200,
+      "expected_status": 200,
+      "elapsed_ms": 2.35,
+      "body_length": 45196,
+      "body_preview": "<!DOCTYPE html> <html lang=\"zh-CN\"> <head> <meta charset=\"utf-8\"> <meta name=\"viewport\" content=\"width=device-width, ini",
+      "has_csp": true,
+      "has_nosniff": true,
+      "matched_tokens": [
+        "发布",
+        "compose"
+      ],
+      "passed": true
+    },
+    {
+      "page": "/post.html",
+      "name": "帖子详情与互动页 (Post Detail)",
+      "status_code": 200,
+      "expected_status": 200,
+      "elapsed_ms": 27.59,
+      "body_length": 64850,
+      "body_preview": "<!DOCTYPE html> <html lang=\"zh-CN\"> <head> <meta charset=\"utf-8\"> <meta name=\"viewport\" content=\"width=device-width, ini",
+      "has_csp": true,
+      "has_nosniff": true,
+      "matched_tokens": [
+        "正文",
+        "评论",
+        "post"
+      ],
+      "passed": true
+    },
+    {
+      "page": "/chat.html",
+      "name": "在线实时交流室 (Chat Room)",
+      "status_code": 200,
+      "expected_status": 200,
+      "elapsed_ms": 2.01,
+      "body_length": 359,
+      "body_preview": "<!DOCTYPE html> <html lang=\"zh-CN\"> <head> <meta charset=\"utf-8\"> <meta name=\"viewport\" content=\"width=device-width, ini",
+      "has_csp": true,
+      "has_nosniff": true,
+      "matched_tokens": [
+        "聊天",
+        "chat"
+      ],
+      "passed": true
+    }
+  ],
+  "environment_checks": {
+    "cookie_auth": {
+      "status": "PASS",
+      "passed": true,
+      "cookies": [
+        "rippling_session"
+      ],
+      "role": "super_admin",
+      "admin_authenticated_status": 200,
+      "elapsed_ms": 17.53
+    },
+    "user_agent": {
+      "status": "PASS",
+      "passed": true,
+      "details": [
+        {
+          "ua_name": "Desktop_Chrome",
+          "ua_string": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+          "status_code": 200,
+          "elapsed_ms": 13.15,
+          "rendered": true
+        },
+        {
+          "ua_name": "Mobile_Safari",
+          "ua_string": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
+          "status_code": 200,
+          "elapsed_ms": 21.54,
+          "rendered": true
+        }
+      ]
+    },
+    "tls_security": {
+      "status": "PASS",
+      "passed": true,
+      "tls_versions": [
+        "TLSv1_2",
+        "TLSv1_3"
+      ],
+      "cipher_count": 17
+    },
+    "screen_resolution": {
+      "status": "PASS",
+      "passed": true,
+      "details": [
+        {
+          "viewport": "Desktop_1080P",
+          "resolution": "1920x1080",
+          "rendered": true,
+          "dom_size": 191718
+        },
+        {
+          "viewport": "Laptop_900P",
+          "resolution": "1440x900",
+          "rendered": true,
+          "dom_size": 191718
+        },
+        {
+          "viewport": "Mobile_H5",
+          "resolution": "375x812",
+          "rendered": true,
+          "dom_size": 191718
+        }
+      ]
+    }
+  },
+  "summary": {
+    "overall_status": "PASS",
+    "pages_verified": 7,
+    "checks_passed": 5,
+    "checks_total": 5
+  }
+}

@@ -530,7 +530,10 @@ describe('shared/http.js', () => {
     assert.equal(isUniqueConstraintError(new Error('FOREIGN KEY constraint failed')), false);
     assert.equal(isUniqueConstraintError(new Error('NOT NULL constraint failed: post.content')), false);
     assert.equal(isUniqueConstraintError(new Error('network timeout')), false);
-    assert.equal(escapeLike('100%_\\test'), '100\\%\\_\\\\test');
+    /* 统一用 '!' 作为 LIKE 转义符，与 SQL 中的 ESCAPE '!' 保持一致：
+       只转义 ! % _ 三个字符，反斜杠按普通字符保留 */
+    assert.equal(escapeLike('100%_\\test'), '100!%!_\\test');
+    assert.equal(escapeLike('a!b'), 'a!!b');
   });
 });
 

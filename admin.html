@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>三初表白墙 · 管理后台</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<script src="js/prefs.js?v=03432a5c"></script>
+<script src="js/prefs.js?v=52ffe08e"></script>
 <link rel="stylesheet" href="vendor/tdesign.min.css">
 <link rel="stylesheet" href="ds.css?v=ef028180">
 <link rel="stylesheet" href="components/sidebar.css?v=83d4178a">
@@ -1472,6 +1472,11 @@
       var canManageCfg = Boolean(loggedIn && api.hasPermBit(28));
       var canModerate = Boolean(loggedIn && api.hasPermBit(12));
       var canManageUsers = Boolean(loggedIn && api.hasPermBit(20));
+      /* 与服务端保持同一判定，避免「按钮可点但永远 403」：
+         /api/admin/ip-logs 需要 ACCESS_ADMIN + (MANAGE_CONFIG|MANAGE_USER)；
+         /api/admin/forbidden-words 需要 ACCESS_ADMIN + MODERATE_POST。 */
+      var canIpLogs = Boolean(loggedIn && api.hasPermBit(24) && (api.hasPermBit(28) || api.hasPermBit(20)));
+      var canForbiddenWords = Boolean(loggedIn && api.hasPermBit(24) && api.hasPermBit(12));
 
       document.querySelectorAll('[data-auth-open="password"]').forEach(function (el) {
         el.hidden = !loggedIn;
@@ -1490,7 +1495,7 @@
 
       ['fwWordInput', 'fwCategorySelect', 'fwActionSelect', 'fwAddBtn', 'fwTestInput', 'fwTestBtn'].forEach(function (id) {
         var el = document.getElementById(id);
-        if (el) el.disabled = !canModerate;
+        if (el) el.disabled = !canForbiddenWords;
       });
 
       ['userSearchInput', 'userSearchBtn', 'userSearchClearBtn'].forEach(function (id) {
@@ -1498,7 +1503,12 @@
         if (el) el.disabled = !canManageUsers;
       });
 
-      ['feedRefreshBtn', 'ipRefreshBtn', 'ipSearchInput'].forEach(function (id) {
+      ['ipRefreshBtn', 'ipSearchInput'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.disabled = !canIpLogs;
+      });
+
+      ['feedRefreshBtn'].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.disabled = !canAccessAdmin;
       });
@@ -1752,6 +1762,7 @@
     document.getElementById('ipRefreshBtn').addEventListener('click', async function () {
       var btn = document.getElementById('ipRefreshBtn');
       if (!window.Api || !window.Api.user || !window.Api.hasPermBit(24)) return;
+      if (!window.Api.hasPermBit(28) && !window.Api.hasPermBit(20)) return;
       btn.disabled = true;
       try {
         var res = await window.Api.get('/api/admin/ip-logs');
@@ -1764,7 +1775,12 @@
           window.Toast.show((err && err.message) || '刷新 IP 日志失败', 'error');
         }
       } finally {
-        btn.disabled = !(window.Api && window.Api.user && window.Api.hasPermBit(24));
+        btn.disabled = !(
+          window.Api &&
+          window.Api.user &&
+          window.Api.hasPermBit(24) &&
+          (window.Api.hasPermBit(28) || window.Api.hasPermBit(20))
+        );
       }
     });
 
@@ -1869,10 +1885,13 @@
       var tbody = document.getElementById('fwTbody');
       var badge = document.getElementById('fwCountBadge');
       var addBtn = document.getElementById('fwAddBtn');
-      var canModerate = Boolean(window.Api && window.Api.user && window.Api.hasPermBit(12));
-      if (addBtn) addBtn.disabled = !canModerate;
-      if (!tbody || !window.Api || !window.Api.user || !window.Api.hasPermBit(24)) return;
-      var fwDisabledAttr = canModerate ? '' : ' disabled title="需要内容审核权限"';
+      /* 与服务端一致：ACCESS_ADMIN + MODERATE_POST 才可读写违禁词库 */
+      var canForbiddenWords = Boolean(
+        window.Api && window.Api.user && window.Api.hasPermBit(24) && window.Api.hasPermBit(12)
+      );
+      if (addBtn) addBtn.disabled = !canForbiddenWords;
+      if (!tbody || !canForbiddenWords) return;
+      var fwDisabledAttr = canForbiddenWords ? '' : ' disabled title="需要内容审核权限"';
       try {
         var res = await window.Api.get('/api/admin/forbidden-words');
         var items = (res.data && res.data.items) || [];

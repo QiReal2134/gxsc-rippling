@@ -547,7 +547,7 @@ export async function handleAdminRoutes(ctx) {
     const binds = [];
     if (q) {
       const pat = `%${escapeLike(q)}%`;
-      sql += " WHERE name LIKE ? ESCAPE '\\' OR student_id LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\'";
+      sql += " WHERE name LIKE ? ESCAPE '!' OR student_id LIKE ? ESCAPE '!' OR email LIKE ? ESCAPE '!'";
       binds.push(pat, pat, pat);
     }
     sql += ' ORDER BY created_at DESC LIMIT 100';

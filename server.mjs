@@ -18,6 +18,7 @@ import {
   resolveMysqlConfig,
 } from './src/db/mysql-d1.js';
 import { handleApiRequest } from './src/app.js';
+import { getSiteConfigRow } from './src/db/config.js';
 import { buildAdminDeniedHtml, checkAdminPageAccess } from './src/middleware/auth.js';
 import { buildCspHeader, getStaticCachePolicy, resolveCdnConfig } from './src/shared/cdn.js';
 import { extractRightmostIp, normalizeValidIp } from './src/shared/http.js';
@@ -150,12 +151,15 @@ function resolveAutoSeed(options = {}) {
 }
 
 export function createCampusServer(options = {}) {
-  const useSqliteTest = Boolean(options.dbPath) || process.env.DB_DRIVER === 'sqlite';
+  /* 与 scripts/migrate.mjs 保持同一判定：DB_DRIVER=sqlite 或显式给出 SQLITE_PATH 都走 SQLite。
+     deploy-linux.sh 只写入 SQLITE_PATH，此前这里只认 DB_DRIVER，导致 VPS 部署去连
+     MySQL 127.0.0.1:3306 并直接启动失败。 */
+  const useSqlite = Boolean(options.dbPath) || process.env.DB_DRIVER === 'sqlite' || Boolean(process.env.SQLITE_PATH);
   let db;
   let dbReady = Promise.resolve();
   if (options.db) {
     db = options.db;
-  } else if (useSqliteTest) {
+  } else if (useSqlite) {
     const dbPath = options.dbPath || process.env.SQLITE_PATH || path.join(ROOT, '.data', 'rippling.sqlite');
     db = new NodeD1Database(dbPath);
     applyMigrations(db, path.join(ROOT, 'migrations'));
@@ -535,6 +539,50 @@ export function createCampusServer(options = {}) {
   return { server, db, dbReady };
 }
 
+/* ==========================================================================
+   启动自检：生产模式 + 未初始化 + 无 SETUP_TOKEN + 无超管
+   ==========================================================================
+   这四个条件同时成立时，/api/setup/initialize 会固定 403，而站点又没有管理员可登录，
+   表现为「服务活着、端口通、但永远进不去」的死锁。这里在启动阶段就诊断并退出，
+   把问题暴露在部署日志里，而不是留到运维去猜。
+   ========================================================================== */
+async function assertSetupReadiness(db) {
+  if ((process.env.NODE_ENV || '') !== 'production') return;
+  if (String(process.env.SETUP_TOKEN || '').trim()) return;
+
+  let initialized = false;
+  let hasSuperAdmin = false;
+  try {
+    ({ initialized } = await getSiteConfigRow(db));
+    if (!initialized) {
+      hasSuperAdmin = Boolean(
+        await db.prepare("SELECT id FROM user WHERE role = 'super_admin' LIMIT 1").first()
+      );
+    }
+  } catch (err) {
+    console.warn('[Rippling] 初始化自检跳过（数据库暂不可用）：', err?.message || err);
+    return;
+  }
+  if (initialized || hasSuperAdmin) return;
+
+  console.error('');
+  console.error('================================================================');
+  console.error(' 启动中止：站点尚未初始化，但生产模式缺少 SETUP_TOKEN');
+  console.error('================================================================');
+  console.error(` NODE_ENV=production 且 SETUP_TOKEN 为空，当前站点既没有管理员账号，`);
+  console.error(` 初始化接口又会固定返回 403 SETUP_TOKEN_REQUIRED —— 无法完成首次部署。`);
+  console.error('');
+  console.error(' 任选其一修复：');
+  console.error('   1) 设置初始化令牌（推荐）：');
+  console.error('        export SETUP_TOKEN=$(openssl rand -hex 24)');
+  console.error('        # 写入 .env 后重启，再用 x-setup-token 请求头调用 /api/setup/initialize');
+  console.error('   2) 若确为本机调试：');
+  console.error('        NODE_ENV=development 或 ALLOW_LOCAL_SETUP=true');
+  console.error('================================================================');
+  console.error('');
+  process.exit(1);
+}
+
 /* 直接执行 node server.mjs 时启动监听，并在退出信号时排空请求且安全关闭数据库连接池 */
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8788);
@@ -560,6 +608,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   await dbReady;
+  await assertSetupReadiness(db);
   server.listen(port, host, () => {
     console.log(`[Rippling] 校园论坛全栈服务已启动 (MySQL 8.4 LTS): http://${host}:${port}`);
     if (process.env.NODE_ENV !== 'production' && process.env.AUTO_SEED !== 'false') {

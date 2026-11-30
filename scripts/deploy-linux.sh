@@ -637,6 +637,24 @@ EOF
   fi
 }
 
+# 生产模式的初始化接口强制要求 SETUP_TOKEN。存量 .env 里缺少该键时，
+# 首次初始化会固定 403、服务启动也会被自检拦下，因此在部署/升级阶段自动补齐。
+ensure_setup_token() {
+  local env_file="${APP_DIR}/.env"
+  [[ -f "$env_file" ]] || return 0
+  if [[ -n "$(get_env_val SETUP_TOKEN)" ]]; then
+    return 0
+  fi
+  local gen_token
+  gen_token="$(openssl rand -hex 24)"
+  if grep -q '^SETUP_TOKEN=' "$env_file" 2>/dev/null; then
+    sed -i "s|^SETUP_TOKEN=.*|SETUP_TOKEN=${gen_token}|" "$env_file"
+  else
+    printf 'SETUP_TOKEN=%s\n' "$gen_token" >> "$env_file"
+  fi
+  log_info "已为 ${env_file} 补写随机 SETUP_TOKEN（首次初始化需要）"
+}
+
 maybe_initialize_admin() {
   local port="$1"
   local status_json
@@ -734,6 +752,7 @@ CDN_IP_HEADER=${CDN_IP_HEADER}
 CDN_STATIC_TTL=${CDN_STATIC_TTL:-300}
 TRUSTED_ORIGINS=https://${DOMAIN}
 ALLOWED_HOSTS=${DOMAIN},127.0.0.1:${PORT},localhost:${PORT}
+DB_DRIVER=sqlite
 SQLITE_PATH=${APP_DIR}/.data/rippling.sqlite
 SETUP_TOKEN=${setup_token}
 EOF
@@ -741,6 +760,10 @@ EOF
   else
     log_info "保留已有 ${APP_DIR}/.env"
   fi
+
+  # 存量 .env 缺少 SETUP_TOKEN 时补写：生产模式下它会同时卡死初始化接口与服务启动
+  ensure_setup_token
+
   apply_app_permissions
 
   log_step "[4/6] 执行数据库迁移与启动 systemd 服务..."
@@ -812,6 +835,7 @@ cmd_update() {
   local backup_dir="${APP_DIR}/.rollback-backup"
   sync_stage_to_app "$stage_dir" "$backup_dir"
   install_prod_deps
+  ensure_setup_token
   apply_app_permissions
   printf '%s\n' "$target_ver" > "${APP_DIR}/.version"
   chown root:rippling "${APP_DIR}/.version"

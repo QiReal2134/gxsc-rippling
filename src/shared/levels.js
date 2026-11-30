@@ -138,12 +138,15 @@ export async function awardUserExp(db, userId, deltaExp) {
   if (!userId || delta <= 0) return null;
 
   const nowIso = new Date().toISOString();
+  /* MySQL 的单表 UPDATE 赋值自左向右求值：若 exp 先被赋值，后面的 level/name_color
+     读到的就是「已累加」的 exp，等于按 oldExp + 2×delta 判定阈值（提前升级）。
+     SQLite 则始终按原始行快照计算。把 exp 放到 SET 列表最后，两种引擎都按
+     oldExp + delta 判定，结果一致。 */
   const batchRes = await db.batch([
     db
       .prepare(
         `UPDATE user
-         SET exp = GREATEST(0, COALESCE(exp, 0) + ?),
-             level = GREATEST(
+         SET level = GREATEST(
                LEAST(6, GREATEST(1, COALESCE(level, 1))),
                CASE
                  WHEN COALESCE(exp, 0) + ? >= 1200 THEN 6
@@ -175,11 +178,11 @@ export async function awardUserExp(db, userId, deltaExp) {
                  ELSE ?
                END
              END,
+             exp = GREATEST(0, COALESCE(exp, 0) + ?),
              updated_at = ?
          WHERE id = ?`
       )
       .bind(
-        delta,
         delta, delta, delta, delta, delta,
         computeNameColor('super_admin', 1),
         computeNameColor('admin', 1),
@@ -189,6 +192,7 @@ export async function awardUserExp(db, userId, deltaExp) {
         computeNameColor('user', 3),
         computeNameColor('user', 4),
         computeNameColor('user', 5),
+        delta,
         nowIso,
         userId
       ),
